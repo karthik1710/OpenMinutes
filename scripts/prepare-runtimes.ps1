@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Fills vendor/runtimes/ with the native runtimes a Cadence installer ships.
+  Fills vendor/runtimes/ with the native runtimes an OpenMinutes installer ships.
 
 .DESCRIPTION
   Runs as Tauri's build.beforeBundleCommand, so every `tauri build` (and
@@ -15,12 +15,12 @@
        to go on if the archive does not hash to the pinned value.
     2. Unpacks it with Windows' own tar.exe into a scratch folder.
     3. Keeps only what the app runs: every .dll in the archive, plus the .exe
-       files Cadence actually launches. Test and example executables are
+       files OpenMinutes actually launches. Test and example executables are
        dropped.
     4. Signs every kept .exe/.dll through scripts/sign.ps1, which keeps any
        valid upstream signature (none of these files has one today), warns
        when no signing identity is configured, and fails under
-       CADENCE_REQUIRE_SIGNING=1 (`npm run release`). Signing happens here,
+       OPENMINUTES_REQUIRE_SIGNING=1 (`npm run release`). Signing happens here,
        not only in the Tauri bundler, because the manifest below must describe
        the signed bytes; the bundler then finds them validly signed and leaves
        them alone.
@@ -73,7 +73,7 @@ $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
 
 # The pins. Each archive is the exact one the app's catalog
 # (src-tauri/src/models_manager.rs) names, pinned by URL and by the SHA-256
-# of the archive itself. `Launch` lists the executables Cadence runs from that
+# of the archive itself. `Launch` lists the executables OpenMinutes runs from that
 # runtime (pipeline/paths.rs, pipeline/denoise.rs, pipeline/vad.rs); the first
 # is the launcher whose presence decides that the runtime is installed.
 # Changing a version means changing the URL *and* the hash here, the catalog
@@ -205,7 +205,7 @@ function Copy-RuntimeFiles($runtime, [string]$archive, [string]$destination) {
 
     foreach ($exe in $runtime.Launch) {
         if (-not $selected.ContainsKey($exe.ToLowerInvariant())) {
-            throw "$($runtime.Archive) does not contain $exe, which Cadence launches."
+            throw "$($runtime.Archive) does not contain $exe, which OpenMinutes launches."
         }
     }
 

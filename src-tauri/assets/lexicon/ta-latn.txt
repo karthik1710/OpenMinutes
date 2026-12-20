@@ -1,4 +1,4 @@
-# Cadence unparliamentary-language lexicon — romanized Tamil ("Tanglish")
+# OpenMinutes unparliamentary-language lexicon — romanized Tamil ("Tanglish")
 #
 # Same format as en.txt:  term | category | severity
 # Allowlist entries start with "!".
@@ -23,7 +23,7 @@
 #
 # To populate it, either:
 #
-#   * put your own file at %APPDATA%\com.cadence.app\lexicon\ta-latn.txt —
+#   * put your own file at %APPDATA%\com.openminutes.app\lexicon\ta-latn.txt —
 #     it is merged over this one at load time, no rebuild needed; or
 #   * add terms here once there is real Tanglish audio to measure recall and
 #     precision against.

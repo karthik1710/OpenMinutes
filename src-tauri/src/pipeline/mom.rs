@@ -944,7 +944,7 @@ mod tests {
     fn a_term_the_current_lexicon_knows_is_masked_even_with_no_stored_flag() {
         // The `off`-then-`mask`-then-regenerate sequence: the transcript on
         // disk carries no flags at all, so trusting them would leak the word.
-        let dir = std::env::temp_dir().join("cadence-mom-rescan");
+        let dir = std::env::temp_dir().join("openminutes-mom-rescan");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("lexicon")).unwrap();
         std::fs::write(
@@ -988,7 +988,7 @@ mod tests {
     fn a_stored_flag_and_a_fresh_one_over_the_same_span_mask_it_once() {
         // Both passes find `blarg`, and `redact::apply` skips the overlap —
         // without that the union would double-mask and corrupt the turn.
-        let dir = std::env::temp_dir().join("cadence-mom-union");
+        let dir = std::env::temp_dir().join("openminutes-mom-union");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("lexicon")).unwrap();
         std::fs::write(dir.join("lexicon").join("en.txt"), "blarg | insult | strong\n").unwrap();

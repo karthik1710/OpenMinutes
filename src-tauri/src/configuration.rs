@@ -1,7 +1,7 @@
 //! Tauri commands for Settings and the Model Manager.
 //!
 //! Every machine runs the same model set (see [`crate::system`]), so nothing
-//! here chooses a model. `get_host_info` reports what Cadence detected — and
+//! here chooses a model. `get_host_info` reports what OpenMinutes detected — and
 //! whether the machine meets the 16 GB minimum — and `check_models` /
 //! `install_required_models` get the one required set onto disk at first run.
 

@@ -53,7 +53,7 @@ About 170 words. Lines marked **[EN]** are English, **[TANGLISH]** are romanized
 
 ### Save it as reference files
 
-WER is computed per range, so both readers can use the same text. Save the file **outside the repo** so it can never be committed, for example in `%USERPROFILE%\cadence-bench\`:
+WER is computed per range, so both readers can use the same text. Save the file **outside the repo** so it can never be committed, for example in `%USERPROFILE%\openminutes-bench\`:
 
 1. Open Notepad and paste the script **without** the `[EN]`/`[TANGLISH]`/`[TAMIL SCRIPT]` labels and without the `>` markers, one line per sentence.
 2. Save as `ref-near.txt`, **encoding UTF-8** (Notepad's default on Windows 11; check the dropdown), so the Tamil script survives.
@@ -93,10 +93,10 @@ Also write down: the mic (model or "built-in"), the room (size, hard or soft wal
 
 > The flags below describe the harness as designed. If a command errors out, run `cargo run --release --bin bench_cli -- --help` (or check the usage line it prints) and go by that.
 
-**1. Find the meeting id.** The meeting appears in the **Meetings** tab. Its id is the name of its folder under `%APPDATA%\com.cadence.app\meetings\`. The newest folder is the one you just recorded:
+**1. Find the meeting id.** The meeting appears in the **Meetings** tab. Its id is the name of its folder under `%APPDATA%\com.openminutes.app\meetings\`. The newest folder is the one you just recorded:
 
 ```powershell
-Get-ChildItem "$env:APPDATA\com.cadence.app\meetings" -Directory |
+Get-ChildItem "$env:APPDATA\com.openminutes.app\meetings" -Directory |
   Sort-Object LastWriteTime -Descending | Select-Object -First 3 Name, LastWriteTime
 ```
 
@@ -111,7 +111,7 @@ cargo run --release --bin bench_cli -- setup             # download them
 cargo run --release --bin bench_cli -- setup --with-large
 ```
 
-Everything goes into `%APPDATA%\com.cadence.app\models\bench\`, and the app never shows it. At the time of writing, the default set is roughly 30 GB and `--with-large` adds roughly 13 GB (about 43 GB in all). Trust the `--dry-run` total over these figures. This step is the only one that needs the Internet.
+Everything goes into `%APPDATA%\com.openminutes.app\models\bench\`, and the app never shows it. At the time of writing, the default set is roughly 30 GB and `--with-large` adds roughly 13 GB (about 43 GB in all). Trust the `--dry-run` total over these figures. This step is the only one that needs the Internet.
 
 **3. Sanity check first** (shipped front end + whisper-small + Qwen3-8B Q4 only):
 
@@ -126,11 +126,11 @@ Open the `report.md` it writes and skim `transcript-shipped.txt`. If this looks 
 ```powershell
 # near reader
 cargo run --release --bin bench_cli -- compare <meeting-id> `
-  --reference "$env:USERPROFILE\cadence-bench\ref-near.txt" --reference-range 00:33-01:28 --llm-cleanup
+  --reference "$env:USERPROFILE\openminutes-bench\ref-near.txt" --reference-range 00:33-01:28 --llm-cleanup
 
 # far reader
 cargo run --release --bin bench_cli -- compare <meeting-id> `
-  --reference "$env:USERPROFILE\cadence-bench\ref-far.txt" --reference-range 01:31-02:30 --llm-cleanup
+  --reference "$env:USERPROFILE\openminutes-bench\ref-far.txt" --reference-range 01:31-02:30 --llm-cleanup
 ```
 
 Each full run goes through every front-end and STT variant and every installed LLM, so it is slow. Nobody has timed it yet. Leave the laptop plugged in and otherwise idle. The far-reader run's WER, especially `shipped` against `raw` and `no-leveler`, is the number the leveler and compressor exist for.

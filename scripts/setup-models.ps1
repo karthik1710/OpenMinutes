@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Fetches the native AI binaries and model weights Cadence's local pipeline
+  Fetches the native AI binaries and model weights OpenMinutes's local pipeline
   needs (whisper.cpp, llama.cpp, sherpa-onnx + their model files) into the
   same directory the shipped app resolves at runtime (see
   src-tauri/src/pipeline/paths.rs). Dev-time convenience only — the primary
@@ -16,7 +16,7 @@
 
 $ErrorActionPreference = "Stop"
 
-$AppDataDir = Join-Path $env:APPDATA "com.cadence.app"
+$AppDataDir = Join-Path $env:APPDATA "com.openminutes.app"
 $ModelsDir = Join-Path $AppDataDir "models"
 $BinDir = Join-Path $ModelsDir "bin"
 # One folder per runtime, as models_manager::Runtime installs them: whisper.cpp

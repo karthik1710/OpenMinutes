@@ -76,12 +76,12 @@ export function RetiredModelsNotice({ models, busy = false, onRemoved }: Props) 
           <Notice key={model.key} kind="info">
             <span className="grow">
               {model.key === "bin/**"
-                ? `Runtimes downloaded by an earlier version of Cadence are still in its models folder (${size}). This version includes its own copies, so these are no longer used.`
+                ? `Runtimes downloaded by an earlier version of OpenMinutes are still in its models folder (${size}). This version includes its own copies, so these are no longer used.`
                 : model.key === "bin/*"
-                ? `Runtime files from an older version of Cadence are still in its models folder (${size}). Each runtime now has a folder of its own, so these are no longer used.`
+                ? `Runtime files from an older version of OpenMinutes are still in its models folder (${size}). Each runtime now has a folder of its own, so these are no longer used.`
                 : model.from_previous_version
-                ? `An older model from a previous version is still installed (${model.label}, ${size}). Cadence no longer uses it.`
-                : `A file Cadence doesn't use is in its models folder (${model.label}, ${size}).`}
+                ? `An older model from a previous version is still installed (${model.label}, ${size}). OpenMinutes no longer uses it.`
+                : `A file OpenMinutes doesn't use is in its models folder (${model.label}, ${size}).`}
             </span>
             <button
               type="button"

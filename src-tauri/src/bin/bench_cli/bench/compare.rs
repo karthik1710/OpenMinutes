@@ -1564,7 +1564,7 @@ mod tests {
 
     #[test]
     fn the_output_directory_may_not_be_a_meeting_directory() {
-        let data = std::env::temp_dir().join("cadence-bench-guard");
+        let data = std::env::temp_dir().join("openminutes-bench-guard");
         let meetings = app_lib::storage::meetings_dir(&data);
         std::fs::create_dir_all(meetings.join("m1")).unwrap();
         assert!(guard_out_dir(&meetings.join("m1").join("bench"), &data).is_err());

@@ -291,7 +291,7 @@ export function SettingsView({ onSetupChanged, onThemeSaved }: Props) {
             {!host.meets_minimum_ram && (
               <Notice kind="warning">
                 This computer has less than the {sizeLabel(host.minimum_ram_mb)} of RAM
-                Cadence needs. Recording and transcription work, but writing the minutes
+                OpenMinutes needs. Recording and transcription work, but writing the minutes
                 may fail.
               </Notice>
             )}
@@ -424,7 +424,7 @@ export function SettingsView({ onSetupChanged, onThemeSaved }: Props) {
                         <td>
                           <span className={`badge ${model.installed ? "success" : "muted"}`}>
                             {model.bundled
-                              ? "Included with Cadence"
+                              ? "Included with OpenMinutes"
                               : model.installed
                                 ? "Installed"
                                 : "Not installed"}
@@ -433,7 +433,7 @@ export function SettingsView({ onSetupChanged, onThemeSaved }: Props) {
                         <td>
                           <div className="model-actions">
                             {/* A runtime shipped inside the installer is never
-                                downloaded from here: reinstalling Cadence is
+                                downloaded from here: reinstalling OpenMinutes is
                                 what repairs it, and Verify says so. */}
                             {!model.installed && !model.bundled && (
                               <button
@@ -497,7 +497,7 @@ export function SettingsView({ onSetupChanged, onThemeSaved }: Props) {
 
         <p className="muted">
           Models are downloaded once, at setup; runtimes marked “Included with
-          Cadence” came with the installer. Everything after that — recording,
+          OpenMinutes” came with the installer. Everything after that — recording,
           transcription, diarization and the minutes — runs offline on this machine.
         </p>
       </Card>
@@ -839,7 +839,7 @@ export function SettingsView({ onSetupChanged, onThemeSaved }: Props) {
         ) : (
           <>
             <p className="muted">
-              After transcription, Cadence checks the transcript against a local word
+              After transcription, OpenMinutes checks the transcript against a local word
               list and records where the hits are. The list ships with the app; nothing
               is sent anywhere to do this.
             </p>

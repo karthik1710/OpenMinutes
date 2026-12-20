@@ -1,4 +1,4 @@
-//! Structural tests for Cadence's central promise: **nothing here talks to the
+//! Structural tests for OpenMinutes's central promise: **nothing here talks to the
 //! network except the one-time model download.**
 //!
 //! # What a green run here does and does not prove
@@ -227,7 +227,7 @@ fn is_comment_line(line: &str) -> bool {
 /// its own. The list names transports and clients, because those are what
 /// would actually create an outbound path.
 const FORBIDDEN_CRATES: &[(&str, &str)] = &[
-    ("reqwest", "a general-purpose HTTP client — the exact thing Cadence must not link"),
+    ("reqwest", "a general-purpose HTTP client — the exact thing OpenMinutes must not link"),
     ("hyper", "an HTTP client/server stack; if it is here, something is speaking HTTP off-loopback"),
     ("hyper-util", "only pulled in alongside a hyper-based client"),
     ("h2", "HTTP/2 transport — only reached via a real HTTP client"),
@@ -238,7 +238,7 @@ const FORBIDDEN_CRATES: &[(&str, &str)] = &[
     ("surf", "an HTTP client"),
     ("awc", "the actix HTTP client"),
     ("actix-web", "an HTTP server framework"),
-    ("axum", "an HTTP server framework — Cadence has no server surface"),
+    ("axum", "an HTTP server framework — OpenMinutes has no server surface"),
     ("warp", "an HTTP server framework"),
     ("tiny_http", "an HTTP server"),
     ("curl", "libcurl bindings; model downloads shell out to Windows' curl.exe on purpose, precisely so this crate is not linked"),
@@ -251,9 +251,9 @@ const FORBIDDEN_CRATES: &[(&str, &str)] = &[
     ("openssl-sys", "a TLS stack (see native-tls)"),
     ("rustls", "a TLS stack (see native-tls)"),
     ("tokio-rustls", "a TLS stack (see native-tls)"),
-    ("hickory-resolver", "a DNS resolver — Cadence resolves no names"),
+    ("hickory-resolver", "a DNS resolver — OpenMinutes resolves no names"),
     ("trust-dns-resolver", "a DNS resolver (see hickory-resolver)"),
-    ("sentry", "crash/error telemetry — Cadence sends no telemetry"),
+    ("sentry", "crash/error telemetry — OpenMinutes sends no telemetry"),
     ("opentelemetry", "telemetry export (see sentry)"),
     ("tracing-opentelemetry", "telemetry export (see sentry)"),
     ("posthog-rs", "product analytics (see sentry)"),
@@ -340,8 +340,8 @@ fn no_http_or_networking_client_crate_is_linked_into_the_app() {
     }
     assert!(
         offenders.is_empty(),
-        "Forbidden networking crate(s) are now linked into Cadence:\n{}\n\n\
-         Cadence's hard constraint is no cloud STT, no cloud LLM, no external AI \
+        "Forbidden networking crate(s) are now linked into OpenMinutes:\n{}\n\n\
+         OpenMinutes's hard constraint is no cloud STT, no cloud LLM, no external AI \
          APIs, no telemetry and no networked backend (CLAUDE.md). An empty HTTP \
          stack in `cargo tree` is the cheap structural proof of that, and this \
          test is what keeps it true.\n\n\
@@ -361,7 +361,7 @@ fn no_http_or_networking_client_crate_is_linked_into_the_app() {
 // 2. The only outbound URLs in the crate are the model catalog's.
 // ---------------------------------------------------------------------------
 
-/// The upstream projects Cadence's runtimes and weights actually come from.
+/// The upstream projects OpenMinutes's runtimes and weights actually come from.
 /// Adding a host here means adding a party that can serve code to users'
 /// machines, so it is a deliberate decision, not a config tweak.
 const ALLOWED_MODEL_HOSTS: &[&str] = &["github.com", "huggingface.co"];
@@ -436,7 +436,7 @@ fn the_only_outbound_urls_in_the_crate_source_are_the_model_download_catalogs() 
     assert!(
         offenders.is_empty(),
         "Absolute URL(s) found in crate source outside the model download catalog:\n{}\n\n\
-         Cadence may reach the network in exactly one place: the one-time model \
+         OpenMinutes may reach the network in exactly one place: the one-time model \
          install in src-tauri/src/models_manager.rs, which shells out to curl.exe. \
          Everywhere else, a hard-coded remote URL is the regression this test \
          exists to catch — the app must run with the Internet fully disconnected \
@@ -750,7 +750,7 @@ fn nothing_pulls_in_a_python_or_pytorch_runtime() {
     for (name, reason) in FORBIDDEN_CRATES {
         assert!(
             !linked.contains(*name),
-            "`{name}` is linked ({reason}). Cadence's AI runtime is Rust-orchestrated \
+            "`{name}` is linked ({reason}). OpenMinutes's AI runtime is Rust-orchestrated \
              native binaries only — whisper.cpp, llama.cpp and ONNX-based \
              diarization/VAD. A Python or PyTorch runtime would multiply the \
              installer size, break the single-binary install story, and add a large \
@@ -808,7 +808,7 @@ fn nothing_pulls_in_a_python_or_pytorch_runtime() {
         let path = repo_root().join(marker);
         assert!(
             !path.exists(),
-            "{marker} exists at the repo root — Cadence ships no Python runtime"
+            "{marker} exists at the repo root — OpenMinutes ships no Python runtime"
         );
     }
 }
@@ -994,7 +994,7 @@ fn the_tauri_configuration_grants_no_network_capability() {
     ] {
         assert!(
             !config.contains(needle),
-            "tauri.conf.json now contains `{needle}` — {reason}. Cadence sends no \
+            "tauri.conf.json now contains `{needle}` — {reason}. OpenMinutes sends no \
              telemetry and must run fully disconnected; updates are a manual \
              installer download."
         );
@@ -1041,7 +1041,7 @@ fn the_tauri_configuration_grants_no_network_capability() {
                 !text.contains(prefix),
                 "{} grants a `{prefix}..` permission, handing the WebView a network \
                  primitive. The frontend needs no network permission at all: it \
-                 talks only to Cadence's own commands.",
+                 talks only to OpenMinutes's own commands.",
                 rel(&path)
             );
         }

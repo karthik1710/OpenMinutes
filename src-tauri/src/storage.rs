@@ -296,7 +296,7 @@ pub fn write_redaction_summary(
 // ------------------------------------------- per-meeting processing input
 //
 // Unlike the side-cars above, this is not derived from anything: it is what
-// the organiser told Cadence about the meeting when processing started, and a
+// the organiser told OpenMinutes about the meeting when processing started, and a
 // re-run reads it back so it does not have to be asked again. It lives in its
 // own file rather than in `metadata.json` because it is input to the pipeline,
 // not part of the meeting's identity or state — and `MeetingMetadata` is
@@ -778,7 +778,7 @@ mod tests {
     }
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("cadence-storage-{name}"));
+        let dir = std::env::temp_dir().join(format!("openminutes-storage-{name}"));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

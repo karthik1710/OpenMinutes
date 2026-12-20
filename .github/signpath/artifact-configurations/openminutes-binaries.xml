@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  SignPath artifact configuration, slug "cadence-binaries" (repository
+  SignPath artifact configuration, slug "openminutes-binaries" (repository
   variable SIGNPATH_BINARIES_CONFIG_SLUG overrides the slug).
 
-  Signs Cadence's own binaries before they go into the installer: the app
+  Signs OpenMinutes's own binaries before they go into the installer: the app
   executable (as patched by Tauri for the NSIS package) and the NSIS
   uninstaller. .github/workflows/release.yml uploads them as a GitHub artifact
   zip holding exactly these two files at its root; scripts/ci-sign-hook.ps1
@@ -28,11 +28,11 @@
     <parameter name="version" required="true" />
   </parameters>
   <zip-file>
-    <pe-file-set product-name="Cadence" product-version="${version}">
-      <include path="Cadence.exe" />
+    <pe-file-set product-name="OpenMinutes" product-version="${version}">
+      <include path="OpenMinutes.exe" />
       <include path="uninstall.exe" />
       <for-each>
-        <authenticode-sign description="Cadence" description-url="https://github.com/karthik1710/Cadence" />
+        <authenticode-sign description="OpenMinutes" description-url="https://github.com/karthik1710/OpenMinutes" />
       </for-each>
     </pe-file-set>
   </zip-file>

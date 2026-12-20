@@ -191,9 +191,9 @@ export function SetupView({ status, onRecheck, onSkip }: Props) {
 
   return (
     <div className="setup-view">
-      <Card title="Set up Cadence">
+      <Card title="Set up OpenMinutes">
         <p>
-          Cadence runs entirely on this computer. Before it can transcribe a meeting,
+          OpenMinutes runs entirely on this computer. Before it can transcribe a meeting,
           tell speakers apart and write the minutes, it needs to download the models
           {needsRuntimes ? " and runtimes" : ""} listed below, once — about{" "}
           <strong>{sizeLabel(downloadMb)}</strong>. After that it works fully offline.
@@ -207,7 +207,7 @@ export function SetupView({ status, onRecheck, onSkip }: Props) {
 
         {!status.meets_minimum_ram && (
           <Notice kind="warning">
-            Cadence needs {sizeLabel(status.minimum_ram_mb)} of RAM, and this computer
+            OpenMinutes needs {sizeLabel(status.minimum_ram_mb)} of RAM, and this computer
             has {sizeLabel(status.total_ram_mb)}. Recording and transcription will work,
             but writing the minutes may fail here.
           </Notice>

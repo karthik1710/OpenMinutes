@@ -175,7 +175,7 @@ impl CatalogEntry {
     }
 }
 
-/// Every runtime and model Cadence knows how to install.
+/// Every runtime and model OpenMinutes knows how to install.
 pub fn catalog() -> &'static [CatalogEntry] {
     &[
         CatalogEntry {
@@ -454,7 +454,7 @@ pub fn runtime_binary(models_dir: &Path, runtime: Runtime, exe: &str) -> PathBuf
 }
 
 /// Why `id` must not be downloaded, if it must not: a runtime the installer
-/// shipped is repaired by reinstalling Cadence, never by fetching an
+/// shipped is repaired by reinstalling OpenMinutes, never by fetching an
 /// executable into app data.
 pub fn install_refusal(id: &str) -> Option<String> {
     install_refusal_with(bundled_runtimes_root(), id)
@@ -464,7 +464,7 @@ fn install_refusal_with(bundled_root: Option<&Path>, id: &str) -> Option<String>
     let entry = entry(id)?;
     Runtime::from_id(entry.id)?.bundled_dir(bundled_root).map(|_| {
         format!(
-            "{} is included with Cadence — reinstall Cadence to repair it.",
+            "{} is included with OpenMinutes — reinstall OpenMinutes to repair it.",
             entry.label
         )
     })
@@ -625,7 +625,7 @@ pub struct ModelStatus {
     /// SHA-256 recorded at install time, if any. For a bundled runtime, its
     /// launcher's digest in the bundled `manifest.json`.
     pub recorded_sha256: Option<String>,
-    /// A runtime the installer shipped ("Included with Cadence"): never
+    /// A runtime the installer shipped ("Included with OpenMinutes"): never
     /// downloaded or reinstalled from the app, only verified.
     #[serde(default)]
     pub bundled: bool,
@@ -1044,7 +1044,7 @@ fn replace_runtime_dir(extract_dir: &Path, dest_dir: &Path) -> Result<(), String
         if let Err(err) = std::fs::rename(dest_dir, &previous) {
             let _ = std::fs::remove_dir_all(&staging);
             return Err(format!(
-                "could not replace {}: {err}. Something may still be using it — restart Cadence and try again.",
+                "could not replace {}: {err}. Something may still be using it — restart OpenMinutes and try again.",
                 dest_dir.display()
             ));
         }
@@ -1130,7 +1130,7 @@ pub fn remove(models_dir: &Path, id: &str) -> Result<(), String> {
     let entry = entry(id).ok_or_else(|| format!("unknown model id: {id}"))?;
     if required_ids().contains(&entry.id) {
         return Err(format!(
-            "{} is part of the model set Cadence needs to process meetings, so it cannot be removed. Use Verify to check it, or reinstall it if it is damaged.",
+            "{} is part of the model set OpenMinutes needs to process meetings, so it cannot be removed. Use Verify to check it, or reinstall it if it is damaged.",
             entry.label
         ));
     }
@@ -1201,7 +1201,7 @@ pub struct RetiredModel {
     pub path: String,
     /// Rounded up, so a file under a megabyte does not read as "0 MB".
     pub size_mb: u64,
-    /// True when an earlier Cadence build installed it (a manifest record or
+    /// True when an earlier OpenMinutes build installed it (a manifest record or
     /// a retired catalog file name); false for a file nobody recognises.
     pub from_previous_version: bool,
 }
@@ -1462,7 +1462,7 @@ fn remove_legacy_runtime_files(roots: Roots) -> Result<(), String> {
     match failed.first() {
         None => Ok(()),
         Some(first) => Err(format!(
-            "{} old runtime file(s) could not be removed, probably because one is still in use. Restart Cadence and try again. ({first})",
+            "{} old runtime file(s) could not be removed, probably because one is still in use. Restart OpenMinutes and try again. ({first})",
             failed.len()
         )),
     }
@@ -1500,7 +1500,7 @@ fn remove_unused_runtimes(roots: Roots) -> Result<(), String> {
     match failed.first() {
         None => Ok(()),
         Some(first) => Err(format!(
-            "{} downloaded runtime item(s) could not be removed, probably because a file is still in use. Restart Cadence and try again. ({first})",
+            "{} downloaded runtime item(s) could not be removed, probably because a file is still in use. Restart OpenMinutes and try again. ({first})",
             failed.len()
         )),
     }
@@ -1535,7 +1535,7 @@ fn confined_target(models_dir: &Path, key: &str) -> Result<PathBuf, String> {
     }
     if owned_by_catalog(subdir, name) {
         return Err(format!(
-            "{key} belongs to the model set Cadence needs, so it was not removed."
+            "{key} belongs to the model set OpenMinutes needs, so it was not removed."
         ));
     }
 
@@ -1580,7 +1580,7 @@ fn remove_retired_at(roots: Roots, key: &str) -> Result<RetiredModel, String> {
         .into_iter()
         .find(|m| m.key == key)
         .ok_or_else(|| {
-            format!("{key} is not a model Cadence has stopped using, so it was not removed.")
+            format!("{key} is not a model OpenMinutes has stopped using, so it was not removed.")
         })?;
     if item.key == LEGACY_RUNTIME_FILES_KEY {
         // Only listed once every runtime runs from its own folder, and only
@@ -1694,7 +1694,7 @@ fn verify_at(roots: Roots, id: &str) -> Result<VerifyReport, String> {
         let dir = entry.dir_in(models_dir);
         let count = files_in(&dir)?.len();
         message.push_str(&format!(
-            " Only the launcher, {}, could be checked — not the other {} file(s) in its {} MB folder, because it was installed before Cadence recorded a digest for every file. Reinstalling it records one for each.",
+            " Only the launcher, {}, could be checked — not the other {} file(s) in its {} MB folder, because it was installed before OpenMinutes recorded a digest for every file. Reinstalling it records one for each.",
             entry.expect_relative,
             count.saturating_sub(1),
             mb_ceil(size_on_disk(&dir))
@@ -1872,7 +1872,7 @@ fn load_bundled_manifest(root: &Path) -> Result<Option<BTreeMap<String, BundledR
 /// Verifies a runtime the installer shipped against the digests
 /// `scripts/prepare-runtimes.ps1` recorded for it at build time, after
 /// signing. Same rules as an installed runtime's folder check; the remedy is
-/// reinstalling Cadence, since the app never downloads an executable it ships.
+/// reinstalling OpenMinutes, since the app never downloads an executable it ships.
 fn verify_bundled_runtime(
     entry: &CatalogEntry,
     runtime: Runtime,
@@ -1892,7 +1892,7 @@ fn verify_bundled_runtime(
             return Ok(report(
                 false,
                 format!(
-                    "The copy included with Cadence ({}) could not be checked: its manifest {} is unreadable ({e}). Reinstall Cadence to repair it.",
+                    "The copy included with OpenMinutes ({}) could not be checked: its manifest {} is unreadable ({e}). Reinstall OpenMinutes to repair it.",
                     dir.display(),
                     root.join(BUNDLED_MANIFEST).display()
                 ),
@@ -1905,7 +1905,7 @@ fn verify_bundled_runtime(
         return Ok(report(
             true,
             format!(
-                "Included with Cadence ({}, {size_mb} MB), but this build carries no runtime manifest — a development build — so its files cannot be checked against what was shipped.",
+                "Included with OpenMinutes ({}, {size_mb} MB), but this build carries no runtime manifest — a development build — so its files cannot be checked against what was shipped.",
                 dir.display()
             ),
             launcher,
@@ -1915,7 +1915,7 @@ fn verify_bundled_runtime(
         return Ok(report(
             false,
             format!(
-                "The copy included with Cadence ({}) could not be checked: the manifest shipped with it lists no {} runtime. Reinstall Cadence to repair it.",
+                "The copy included with OpenMinutes ({}) could not be checked: the manifest shipped with it lists no {} runtime. Reinstall OpenMinutes to repair it.",
                 dir.display(),
                 runtime.folder()
             ),
@@ -1927,14 +1927,14 @@ fn verify_bundled_runtime(
     let ok = check.ok();
     let mut message = if ok {
         format!(
-            "OK — {}, {size_mb} MB, all unchanged since this version of Cadence was built ({}). This is the copy included with Cadence, in {}.",
+            "OK — {}, {size_mb} MB, all unchanged since this version of OpenMinutes was built ({}). This is the copy included with OpenMinutes, in {}.",
             files_count(check.recorded),
             record.version,
             dir.display()
         )
     } else {
         format!(
-            "The runtime included with Cadence ({}) has changed since it was installed: {}. Reinstall Cadence to repair it.",
+            "The runtime included with OpenMinutes ({}) has changed since it was installed: {}. Reinstall OpenMinutes to repair it.",
             dir.display(),
             check.problems().join("; ")
         )
@@ -1984,7 +1984,7 @@ mod tests {
                 .unwrap()
                 .as_nanos();
             let path = std::env::temp_dir().join(format!(
-                "cadence-model-integrity-{}-{stamp}-{sequence}",
+                "openminutes-model-integrity-{}-{stamp}-{sequence}",
                 std::process::id()
             ));
             std::fs::create_dir(&path).unwrap();
@@ -2190,7 +2190,7 @@ mod tests {
 
     #[test]
     fn a_required_model_cannot_be_removed() {
-        let dir = std::env::temp_dir().join("cadence-remove-required");
+        let dir = std::env::temp_dir().join("openminutes-remove-required");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("vad")).unwrap();
         let path = entry("vad-silero").unwrap().path_in(&dir);
@@ -2202,7 +2202,7 @@ mod tests {
 
     #[test]
     fn the_download_total_counts_only_what_is_missing() {
-        let dir = std::env::temp_dir().join("cadence-download-total");
+        let dir = std::env::temp_dir().join("openminutes-download-total");
         let _ = std::fs::remove_dir_all(&dir);
         let everything: u64 = required_ids()
             .iter()
@@ -2227,7 +2227,7 @@ mod tests {
             static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
             let sequence = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let path = std::env::temp_dir().join(format!(
-                "cadence-retired-{}-{sequence}",
+                "openminutes-retired-{}-{sequence}",
                 std::process::id()
             ));
             let _ = std::fs::remove_dir_all(&path);
@@ -2615,7 +2615,7 @@ mod tests {
         assert!(report.ok, "{}", report.message);
         assert_eq!(
             report.message,
-            "OK — 1 MB, digest unchanged since install. Only the launcher, whisper-cli.exe, could be checked — not the other 3 file(s) in its 1 MB folder, because it was installed before Cadence recorded a digest for every file. Reinstalling it records one for each."
+            "OK — 1 MB, digest unchanged since install. Only the launcher, whisper-cli.exe, could be checked — not the other 3 file(s) in its 1 MB folder, because it was installed before OpenMinutes recorded a digest for every file. Reinstalling it records one for each."
         );
         // A changed DLL goes unseen this way — which is why the note is there.
         std::fs::write(dir.join("ggml.dll"), b"tampered").unwrap();
@@ -2732,7 +2732,7 @@ mod tests {
 
     // ------------------------------------------------- bundled runtimes
 
-    /// What an installer would put beside `Cadence.exe`: `install/runtimes/` with
+    /// What an installer would put beside `OpenMinutes.exe`: `install/runtimes/` with
     /// each listed runtime's launcher, its other executables and a DLL, plus
     /// the build-time `manifest.json` covering them.
     fn bundled_install(root: &TestRoot, runtimes: &[Runtime]) -> PathBuf {
@@ -2850,7 +2850,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            "whisper.cpp (speech-to-text runtime) is included with Cadence — reinstall Cadence to repair it."
+            "whisper.cpp (speech-to-text runtime) is included with OpenMinutes — reinstall OpenMinutes to repair it."
         );
         assert_eq!(calls.get(), 0, "no progress, so nothing started");
         assert!(!models.join("_tmp").exists());
@@ -2873,14 +2873,14 @@ mod tests {
         assert_eq!(
             report.message,
             format!(
-                "OK — 2 files, 1 MB, all unchanged since this version of Cadence was built (whisper test build). This is the copy included with Cadence, in {}.",
+                "OK — 2 files, 1 MB, all unchanged since this version of OpenMinutes was built (whisper test build). This is the copy included with OpenMinutes, in {}.",
                 dir.display()
             )
         );
         assert_eq!(report.sha256, Some(sha256_file(&dir.join("whisper-cli.exe")).unwrap()));
         // An app-data copy of the same runtime is not what is checked.
         root.write("models/bin/whisper/whisper-cli.exe", b"downloaded");
-        assert!(verify_at(at, "runtime-whisper").unwrap().message.contains("included with Cadence"));
+        assert!(verify_at(at, "runtime-whisper").unwrap().message.contains("included with OpenMinutes"));
     }
 
     #[test]
@@ -2904,7 +2904,7 @@ mod tests {
             assert_eq!(
                 report.message,
                 format!(
-                    "The runtime included with Cadence ({}) has changed since it was installed: {problem}. Reinstall Cadence to repair it.",
+                    "The runtime included with OpenMinutes ({}) has changed since it was installed: {problem}. Reinstall OpenMinutes to repair it.",
                     dir.display()
                 )
             );
@@ -2949,7 +2949,7 @@ mod tests {
         let report = verify_at(at, "runtime-whisper").unwrap();
         assert!(!report.ok);
         assert!(report.message.contains("is unreadable"), "{}", report.message);
-        assert!(report.message.ends_with("Reinstall Cadence to repair it."), "{}", report.message);
+        assert!(report.message.ends_with("Reinstall OpenMinutes to repair it."), "{}", report.message);
     }
 
     #[test]
@@ -3321,7 +3321,7 @@ mod tests {
 
     #[test]
     fn hashes_a_known_value() {
-        let dir = std::env::temp_dir().join("cadence-sha-test");
+        let dir = std::env::temp_dir().join("openminutes-sha-test");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("abc.txt");
         std::fs::write(&path, b"abc").unwrap();

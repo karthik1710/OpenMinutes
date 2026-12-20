@@ -1,4 +1,4 @@
-# Cadence unparliamentary-language lexicon — Tamil script
+# OpenMinutes unparliamentary-language lexicon — Tamil script
 #
 # Same format as en.txt:  term | category | severity
 # Allowlist entries start with "!".
@@ -10,7 +10,7 @@
 # to check it against.
 #
 # Override without a rebuild at:
-#   %APPDATA%\com.cadence.app\lexicon\ta.txt
+#   %APPDATA%\com.openminutes.app\lexicon\ta.txt
 #
 # Note that normalisation lowercases and collapses repeated characters but
 # does not transliterate: a term written here in Tamil script matches Tamil

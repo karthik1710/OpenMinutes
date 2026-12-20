@@ -52,7 +52,7 @@ const USAGE: &str = "usage: bench_cli <stt|diarize|llm|full> <input> [--threads 
        bench_cli compare <audio.wav | meeting-id> [--out <dir>] [--quick] [--variants a,b,...] [--reference <ref.txt>] [--reference-range mm:ss-mm:ss] [--llm-cleanup] [--llm-file <model.gguf>]
        bench_cli baseline [--clips id,..] [--cache <dir>] [--update] [--out <dir>] [--with-mom] [--reuse <run-dir>]";
 
-const HELP: &str = "bench_cli — Cadence benchmark harness (dev-only; never shipped)
+const HELP: &str = "bench_cli — OpenMinutes benchmark harness (dev-only; never shipped)
 
 MODES
   stt <audio.wav> [--threads 4,8,24] [--languages auto,code-switched]
@@ -66,7 +66,7 @@ MODES
 
   setup [--with-large] [--dry-run]
       Install the bench-only comparison candidates into
-      %APPDATA%\\com.cadence.app\\models\\bench\\, one at a time, skipping any
+      %APPDATA%\\com.openminutes.app\\models\\bench\\, one at a time, skipping any
       already installed. The only mode that touches the network.
       Candidates: whisper-medium, whisper-large-v3-turbo (q5_0),
       gemma3-4b-q4, qwen35-4b-q4, gemma4-e2b-q4, llama3.1-8b-q4,
@@ -209,7 +209,7 @@ fn run() -> Result<(), String> {
 }
 
 fn work_dir(name: &str) -> Result<PathBuf, String> {
-    let dir = std::env::temp_dir().join(format!("cadence-bench-{name}"));
+    let dir = std::env::temp_dir().join(format!("openminutes-bench-{name}"));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir)
