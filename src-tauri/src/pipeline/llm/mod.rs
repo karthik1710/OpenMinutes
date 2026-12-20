@@ -49,7 +49,7 @@ pub struct LlamaCppProvider {
 }
 
 impl LlamaCppProvider {
-    /// Starts a local llama.cpp server for Cadence's one language model.
+    /// Starts a local llama.cpp server for OpenMinutes's one language model.
     ///
     /// Refuses to start when the model plainly will not fit in the machine's
     /// free RAM, and says what to do about it — on a 16 GB laptop, an
@@ -223,7 +223,7 @@ fn preflight_memory(
         };
         let shortfall_mb = required_free_mb - host.available_ram_mb;
         return Err(format!(
-            "Writing the minutes with {} needs about {} MB of free RAM ({} MB for the model at a {} token context, less about {} MB of it that Windows can leave on disk while it runs), but only {} MB is free on this machine ({} MB total). Close other applications (browsers especially) to free at least {} MB more, then regenerate the minutes. Cadence needs a machine with at least 16 GB of RAM{minimum_note}.",
+            "Writing the minutes with {} needs about {} MB of free RAM ({} MB for the model at a {} token context, less about {} MB of it that Windows can leave on disk while it runs), but only {} MB is free on this machine ({} MB total). Close other applications (browsers especially) to free at least {} MB more, then regenerate the minutes. OpenMinutes needs a machine with at least 16 GB of RAM{minimum_note}.",
             entry.label,
             required_free_mb,
             estimated,

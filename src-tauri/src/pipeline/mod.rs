@@ -127,7 +127,7 @@ pub fn validate_expected_speakers(hint: Option<u32>) -> Result<Option<u32>, Stri
         Some(n) => Err(format!(
             "The number of speakers must be between {MIN_EXPECTED_SPEAKERS} and \
              {MAX_EXPECTED_SPEAKERS} (got {n}). For a larger group, choose \"Not sure\" \
-             and Cadence detects speakers automatically."
+             and OpenMinutes detects speakers automatically."
         )),
     }
 }

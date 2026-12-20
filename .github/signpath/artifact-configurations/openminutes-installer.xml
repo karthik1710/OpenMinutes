@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  SignPath artifact configuration, slug "cadence-installer" (repository
+  SignPath artifact configuration, slug "openminutes-installer" (repository
   variable SIGNPATH_INSTALLER_CONFIG_SLUG overrides the slug).
 
-  Signs the finished per-user NSIS installer, Cadence_<version>_x64-setup.exe,
+  Signs the finished per-user NSIS installer, OpenMinutes_<version>_x64-setup.exe,
   which .github/workflows/release.yml uploads as a GitHub artifact zip holding
-  only that file. By then the installer already contains the Cadence.exe and
-  uninstaller signed through "cadence-binaries".
+  only that file. By then the installer already contains the OpenMinutes.exe and
+  uninstaller signed through "openminutes-binaries".
 
   SignPath has no NSIS container format, so it signs the installer as a plain
   PE file and does not look inside it. The upstream runtime binaries in it are
@@ -22,8 +22,8 @@
     <parameter name="version" required="true" />
   </parameters>
   <zip-file>
-    <pe-file path="Cadence_${version}_x64-setup.exe" product-name="Cadence" product-version="${version}">
-      <authenticode-sign description="Cadence installer" description-url="https://github.com/karthik1710/Cadence" />
+    <pe-file path="OpenMinutes_${version}_x64-setup.exe" product-name="OpenMinutes" product-version="${version}">
+      <authenticode-sign description="OpenMinutes installer" description-url="https://github.com/karthik1710/OpenMinutes" />
     </pe-file>
   </zip-file>
 </artifact-configuration>

@@ -1,6 +1,6 @@
 //! Host-hardware facts, and the one model set every machine runs.
 //!
-//! Cadence used to tier machines by RAM and pick a smaller LLM on smaller
+//! OpenMinutes used to tier machines by RAM and pick a smaller LLM on smaller
 //! boxes. It no longer does: the minimum supported machine is 16 GB, and every
 //! machine gets the same models, sized to fit that minimum. One set means a
 //! meeting is summarised by the same model on a 16 GB laptop as on a 32 GB
@@ -11,7 +11,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The smallest machine Cadence supports, as Windows reports it. Deliberately
+/// The smallest machine OpenMinutes supports, as Windows reports it. Deliberately
 /// below 16384: Windows reports *usable* physical memory, and a 16 GB laptop
 /// with iGPU-reserved memory commonly shows ~15.7 GB. A threshold of exactly
 /// 16 GB would reject the very machines it exists to admit.
@@ -307,7 +307,7 @@ fn physical_memory_mb() -> (u64, u64) {
 
 #[cfg(not(windows))]
 fn physical_memory_mb() -> (u64, u64) {
-    // Cadence ships on Windows only; this branch exists so the crate's
+    // OpenMinutes ships on Windows only; this branch exists so the crate's
     // unit tests can run anywhere.
     (32_768, 16_384)
 }
@@ -362,7 +362,7 @@ pub fn peak_working_set_mb(_child: &std::process::Child) -> Option<u64> {
     None
 }
 
-/// Stops a console window from flashing open behind Cadence — a windowed GUI
+/// Stops a console window from flashing open behind OpenMinutes — a windowed GUI
 /// app with no console of its own — every time it shells out to curl, tar,
 /// whisper-cli, llama-server, or sherpa-onnx. Call before `spawn`/`output`.
 #[cfg(windows)]

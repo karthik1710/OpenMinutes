@@ -7,7 +7,7 @@
 //!
 //! The model is part of the required set that first-run setup installs, but
 //! the *stage* stays skippable: a file deleted or corrupted after setup must
-//! not stop Cadence working, and a processing stage must never cost a
+//! not stop OpenMinutes working, and a processing stage must never cost a
 //! meeting. So a missing model is a logged skip, not a failure — the model-free
 //! reducer in `enhance` handles the noise instead — and even a denoiser that
 //! crashes mid-run leaves the pipeline with usable audio.
@@ -137,7 +137,7 @@ mod tests {
 
     #[test]
     fn an_uninstalled_denoiser_reports_which_half_is_missing() {
-        let dir = empty_dir("cadence-denoise-missing");
+        let dir = empty_dir("openminutes-denoise-missing");
         assert!(!is_available(&dir));
         let reason = unavailable_reason(&dir).unwrap();
         assert!(reason.contains("binary is not installed"), "{reason}");
@@ -153,7 +153,7 @@ mod tests {
 
     #[test]
     fn denoising_without_the_model_is_an_error_the_pipeline_can_skip_on() {
-        let dir = empty_dir("cadence-denoise-skip");
+        let dir = empty_dir("openminutes-denoise-skip");
         let err = denoise(&dir, 4, Path::new("in.wav"), Path::new("out.wav")).unwrap_err();
         assert!(err.contains("not installed"));
         let _ = std::fs::remove_dir_all(&dir);

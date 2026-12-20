@@ -106,7 +106,7 @@ impl NoiseKind {
     fn advice(self) -> &'static str {
         match self {
             NoiseKind::MainsHum => "This is usually a power or cabling problem, not a room one. Try a different USB port, unplug the laptop charger for the meeting, or move the microphone cable away from power cables.",
-            NoiseKind::Fan => "Move the microphone away from the air conditioning vent, the projector and the laptop's own fan vents, or put something soft under it. Cadence filters some of this out, but a metre of distance does more.",
+            NoiseKind::Fan => "Move the microphone away from the air conditioning vent, the projector and the laptop's own fan vents, or put something soft under it. OpenMinutes filters some of this out, but a metre of distance does more.",
             NoiseKind::Rumble => "Something is shaking the desk or the building. Put the microphone on a soft mat rather than directly on the table, and keep laptops and feet off the same surface.",
             NoiseKind::Hiss => "The microphone gain is probably turned up too far to make up for distance. Move the microphone closer to the people talking and lower the input level in Windows sound settings.",
             NoiseKind::Impulsive => "Someone is typing near the microphone, or it is being handled. Move it away from keyboards and papers, and avoid touching it while people are speaking.",

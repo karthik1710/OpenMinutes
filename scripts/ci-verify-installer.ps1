@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-  Checks a Cadence installer produced by the CI release workflow.
+  Checks an OpenMinutes installer produced by the CI release workflow.
 
 .DESCRIPTION
   Run by .github/workflows/release.yml. It checks, in order:
 
     1. With -SignDir: that scripts/ci-sign-hook.ps1 replaced every binary it
-       collected for SignPath (Cadence.exe and the uninstaller) with its signed
+       collected for SignPath (OpenMinutes.exe and the uninstaller) with its signed
        copy during `tauri bundle`. makensis ignores the exit code of the
        uninstaller-signing hook, so this record is the only reliable proof
        that the uninstaller inside the installer is the signed one.
@@ -14,11 +14,11 @@
        valid, timestamped signature (and, with -ExpectedSigner, a matching
        subject); -Expect Unsigned requires none, so an unsigned build can never
        be mislabelled as signed or the other way round. -ExpectContents
-       (default: same as -Expect) is the expectation for Cadence.exe and the
+       (default: same as -Expect) is the expectation for OpenMinutes.exe and the
        uninstaller inside it: after the second bundling pass the contents are
        signed while the installer is not yet.
     3. Best effort, when 7-Zip is available (it is on GitHub's Windows
-       runners): unpacks the installer and checks that Cadence.exe carries the
+       runners): unpacks the installer and checks that OpenMinutes.exe carries the
        -ExpectContents signature state, that every file runtimes\manifest.json lists
        is present with that digest and nothing else is in the runtime folders
        (what the installed app's Verify will check), and that the developer
@@ -71,7 +71,7 @@ if (-not (Test-Path -LiteralPath $Installer -PathType Leaf)) {
 }
 $Installer = (Resolve-Path -LiteralPath $Installer).Path
 if (-not $ExpectContents) { $ExpectContents = $Expect }
-Note "checking $Installer ($([math]::Round((Get-Item -LiteralPath $Installer).Length / 1MB, 1)) MB): installer expected $Expect, Cadence.exe and uninstaller inside it expected $ExpectContents."
+Note "checking $Installer ($([math]::Round((Get-Item -LiteralPath $Installer).Length / 1MB, 1)) MB): installer expected $Expect, OpenMinutes.exe and uninstaller inside it expected $ExpectContents."
 
 # 1. Every collected binary was replaced by its signed copy.
 if ($SignDir) {
@@ -82,7 +82,7 @@ if ($SignDir) {
     } else {
         $collected = (Get-Content -LiteralPath $mapPath -Raw | ConvertFrom-Json).PSObject.Properties
         $applied = if (Test-Path -LiteralPath $appliedPath) { @(Get-Content -LiteralPath $appliedPath) } else { @() }
-        foreach ($name in @('Cadence.exe', 'uninstall.exe')) {
+        foreach ($name in @('OpenMinutes.exe', 'uninstall.exe')) {
             if (-not ($collected | Where-Object { $_.Value -eq $name })) { Fail "the collect pass never saw $name." }
         }
         foreach ($entry in $collected) {
@@ -107,15 +107,15 @@ $sevenZip = @(
 if (-not $sevenZip) {
     Write-Host '::warning::ci-verify-installer: 7-Zip not found; installer contents were not checked.'
 } else {
-    $extract = Join-Path ([System.IO.Path]::GetTempPath()) ("cadence-verify-" + [guid]::NewGuid().ToString('N'))
+    $extract = Join-Path ([System.IO.Path]::GetTempPath()) ("openminutes-verify-" + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $extract | Out-Null
     try {
         & $sevenZip x $Installer "-o$extract" -y | Out-Null
-        $mainExe = Get-ChildItem -LiteralPath $extract -Recurse -File -Filter 'Cadence.exe' | Select-Object -First 1
+        $mainExe = Get-ChildItem -LiteralPath $extract -Recurse -File -Filter 'OpenMinutes.exe' | Select-Object -First 1
         if ($LASTEXITCODE -ne 0 -or -not $mainExe) {
             Write-Host "::warning::ci-verify-installer: 7-Zip could not unpack the installer (exit $LASTEXITCODE); its contents were not checked."
         } else {
-            Test-SignatureState $mainExe.FullName 'Cadence.exe inside the installer' $ExpectContents
+            Test-SignatureState $mainExe.FullName 'OpenMinutes.exe inside the installer' $ExpectContents
 
             $uninstaller = Get-ChildItem -LiteralPath $extract -Recurse -File -Filter 'uninstall*.exe' | Select-Object -First 1
             if ($uninstaller) {

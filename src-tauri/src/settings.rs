@@ -135,7 +135,7 @@ impl Default for Settings {
 
 /// Provisional, and now known to conflict across the only two samples tested.
 /// On a 57s noisy single-dominant-voice sample, sherpa-onnx's own default
-/// (0.5) shattered that one voice into 8 speaker ids, so Cadence shipped 0.8
+/// (0.5) shattered that one voice into 8 speaker ids, so OpenMinutes shipped 0.8
 /// instead — which then collapsed a clean 26s two-speaker sample into a
 /// single id (0.55 and above all do). 0.5 is back because a full collapse
 /// erases per-speaker attribution entirely, the worse failure of the two,
@@ -355,7 +355,7 @@ mod tests {
 
     #[test]
     fn a_settings_file_from_the_memory_profile_era_still_loads() {
-        let dir = std::env::temp_dir().join("cadence-settings-legacy-profile");
+        let dir = std::env::temp_dir().join("openminutes-settings-legacy-profile");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("config")).unwrap();
         std::fs::write(
@@ -471,7 +471,7 @@ mod tests {
 
     #[test]
     fn theme_round_trips_through_disk() {
-        let dir = std::env::temp_dir().join("cadence-settings-theme-test");
+        let dir = std::env::temp_dir().join("openminutes-settings-theme-test");
         let _ = std::fs::remove_dir_all(&dir);
         let mut s = Settings::default();
         s.theme = "light".to_string();
@@ -483,7 +483,7 @@ mod tests {
 
     #[test]
     fn round_trips_through_disk() {
-        let dir = std::env::temp_dir().join("cadence-settings-test");
+        let dir = std::env::temp_dir().join("openminutes-settings-test");
         let _ = std::fs::remove_dir_all(&dir);
         let mut s = Settings::default();
         s.mom_language = "Tamil".to_string();
@@ -512,7 +512,7 @@ mod tests {
 
     #[test]
     fn a_settings_file_written_before_the_audio_options_existed_still_loads() {
-        let dir = std::env::temp_dir().join("cadence-settings-legacy");
+        let dir = std::env::temp_dir().join("openminutes-settings-legacy");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("config")).unwrap();
         std::fs::write(
@@ -533,7 +533,7 @@ mod tests {
 
     #[test]
     fn audio_options_round_trip_through_disk() {
-        let dir = std::env::temp_dir().join("cadence-settings-audio");
+        let dir = std::env::temp_dir().join("openminutes-settings-audio");
         let _ = std::fs::remove_dir_all(&dir);
         let s = Settings {
             preprocess_high_pass_hz: 0.0,
@@ -646,7 +646,7 @@ mod tests {
 
     #[test]
     fn a_settings_file_written_before_the_enhancement_options_existed_still_loads() {
-        let dir = std::env::temp_dir().join("cadence-settings-legacy-enhance");
+        let dir = std::env::temp_dir().join("openminutes-settings-legacy-enhance");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("config")).unwrap();
         std::fs::write(
@@ -680,7 +680,7 @@ mod tests {
 
     #[test]
     fn the_enhancement_options_round_trip_through_disk() {
-        let dir = std::env::temp_dir().join("cadence-settings-enhance");
+        let dir = std::env::temp_dir().join("openminutes-settings-enhance");
         let _ = std::fs::remove_dir_all(&dir);
         let s = Settings {
             preprocess_compress: false,
@@ -717,7 +717,7 @@ mod tests {
 
     #[test]
     fn a_settings_file_written_before_stt_language_existed_still_loads() {
-        let dir = std::env::temp_dir().join("cadence-settings-stt-language");
+        let dir = std::env::temp_dir().join("openminutes-settings-stt-language");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("config")).unwrap();
         std::fs::write(
@@ -734,7 +734,7 @@ mod tests {
 
     #[test]
     fn a_forced_stt_language_round_trips_through_disk() {
-        let dir = std::env::temp_dir().join("cadence-settings-forced-language");
+        let dir = std::env::temp_dir().join("openminutes-settings-forced-language");
         let _ = std::fs::remove_dir_all(&dir);
         let s = Settings {
             stt_language: "ta".to_string(),
@@ -747,7 +747,7 @@ mod tests {
 
     #[test]
     fn a_corrupt_settings_file_falls_back_to_defaults() {
-        let dir = std::env::temp_dir().join("cadence-settings-corrupt");
+        let dir = std::env::temp_dir().join("openminutes-settings-corrupt");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("config")).unwrap();
         std::fs::write(dir.join("config").join("settings.json"), "{not json").unwrap();

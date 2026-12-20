@@ -948,7 +948,7 @@ mod tests {
         let sr = preprocess::TARGET_SAMPLE_RATE;
         let samples: Vec<f32> = (0..(10 * sr as usize)).map(|i| (i % 100) as f32 / 1000.0).collect();
         let bytes = encode_block(&samples, sr, &block(2_000, 5_000)).unwrap();
-        let dir = std::env::temp_dir().join("cadence-codeswitch-cut");
+        let dir = std::env::temp_dir().join("openminutes-codeswitch-cut");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("block.wav");

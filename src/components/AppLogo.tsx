@@ -1,5 +1,5 @@
 /**
- * The Cadence mark.
+ * The OpenMinutes mark.
  *
  * An analog waveform — a continuous swept curve, not the blocky bar-graph
  * every recorder app uses — drawn twice: the solid stroke, plus a faded copy
@@ -25,8 +25,8 @@ export function AppLogo({ size = 28 }: { size?: number }) {
       src="/logo.png"
       width={size}
       height={size}
-      alt="Cadence"
-      // The mark is decorative next to the "Cadence" wordmark it sits beside;
+      alt="OpenMinutes"
+      // The mark is decorative next to the "OpenMinutes" wordmark it sits beside;
       // dragging it out of the header is never what anyone means to do.
       draggable={false}
     />

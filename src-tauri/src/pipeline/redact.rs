@@ -1274,7 +1274,7 @@ hoopy frood | insult | strong
 
     #[test]
     fn an_override_directory_is_merged_over_the_builtin_lists() {
-        let dir = std::env::temp_dir().join("cadence-lexicon-override");
+        let dir = std::env::temp_dir().join("openminutes-lexicon-override");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("lexicon")).unwrap();
         std::fs::write(
@@ -1293,7 +1293,7 @@ hoopy frood | insult | strong
 
     #[test]
     fn loading_without_an_override_directory_is_the_builtin_lexicon() {
-        let dir = std::env::temp_dir().join("cadence-lexicon-absent");
+        let dir = std::env::temp_dir().join("openminutes-lexicon-absent");
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(Lexicon::load(&dir).len(), Lexicon::builtin().len());
     }

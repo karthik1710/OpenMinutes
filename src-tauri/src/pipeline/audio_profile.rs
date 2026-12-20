@@ -536,7 +536,7 @@ pub fn warnings_for(profile: &AudioProfile) -> Vec<String> {
 
     if profile.dc_offset.abs() > DC_OFFSET_LIMIT {
         warnings.push(
-            "This microphone adds a constant electrical offset to the signal. Cadence removes it automatically before transcribing, but another microphone or an updated audio driver would give cleaner recordings."
+            "This microphone adds a constant electrical offset to the signal. OpenMinutes removes it automatically before transcribing, but another microphone or an updated audio driver would give cleaner recordings."
                 .to_string(),
         );
     }
@@ -767,7 +767,7 @@ mod tests {
 
     #[test]
     fn profiles_a_wav_file_end_to_end() {
-        let dir = std::env::temp_dir().join("cadence-profile-wav");
+        let dir = std::env::temp_dir().join("openminutes-profile-wav");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("t.wav");
@@ -859,7 +859,7 @@ mod tests {
 
     #[test]
     fn a_missing_meeting_recording_is_a_clear_error() {
-        let dir = std::env::temp_dir().join("cadence-profile-missing");
+        let dir = std::env::temp_dir().join("openminutes-profile-missing");
         let _ = std::fs::remove_dir_all(&dir);
         let err = profile_meeting(&dir, "nope").unwrap_err();
         assert!(err.contains("No recording found"));
@@ -867,7 +867,7 @@ mod tests {
 
     #[test]
     fn meeting_profile_rejects_invalid_ids_before_reading_audio() {
-        let dir = std::env::temp_dir().join("cadence-profile-invalid-ids");
+        let dir = std::env::temp_dir().join("openminutes-profile-invalid-ids");
         let outside = dir.join("outside");
         std::fs::create_dir_all(&outside).unwrap();
         // If validation regresses, this would reach WAV decoding instead.
@@ -884,7 +884,7 @@ mod tests {
 
     #[test]
     fn meeting_profile_reads_valid_recording_without_modifying_it() {
-        let dir = std::env::temp_dir().join("cadence-profile-valid-meeting");
+        let dir = std::env::temp_dir().join("openminutes-profile-valid-meeting");
         let meeting = crate::storage::meeting_dir(&dir, "valid-meeting-123").unwrap();
         std::fs::create_dir_all(&meeting).unwrap();
         let wav = meeting.join("original.wav");

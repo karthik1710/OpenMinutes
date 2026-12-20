@@ -581,7 +581,7 @@ pub fn test_microphone(
         record_sample(device_name, Duration::from_secs(seconds as u64))?;
     if samples.is_empty() {
         return Err(
-            "The microphone produced no audio. Check that it is connected and that Windows lets Cadence use it."
+            "The microphone produced no audio. Check that it is connected and that Windows lets OpenMinutes use it."
                 .to_string(),
         );
     }
@@ -794,7 +794,7 @@ mod tests {
 
     #[test]
     fn duplicate_recording_preserves_the_original_audio() {
-        let path = std::env::temp_dir().join(format!("cadence-recording-{}.wav", unique_test_suffix()));
+        let path = std::env::temp_dir().join(format!("openminutes-recording-{}.wav", unique_test_suffix()));
         let spec = hound::WavSpec { channels: 1, sample_rate: 16_000, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
         let mut writer = create_recording_writer(&path, spec).unwrap();
         writer.write_sample(1234i16).unwrap();
@@ -810,7 +810,7 @@ mod tests {
 
     #[test]
     fn recording_refuses_an_existing_non_audio_file() {
-        let path = std::env::temp_dir().join(format!("cadence-recording-sentinel-{}.wav", unique_test_suffix()));
+        let path = std::env::temp_dir().join(format!("openminutes-recording-sentinel-{}.wav", unique_test_suffix()));
         std::fs::write(&path, b"keep this file").unwrap();
         let spec = hound::WavSpec { channels: 1, sample_rate: 16_000, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
         let error = create_recording_writer(&path, spec).err().unwrap();

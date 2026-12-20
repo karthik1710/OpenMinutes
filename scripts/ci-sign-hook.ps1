@@ -17,25 +17,25 @@
   therefore bundles twice:
 
     collect  First `tauri build`. Every file Tauri asks to sign is left
-             unsigned. Cadence's own binaries - the patched Cadence.exe and the
-             uninstaller - are copied to $CADENCE_CI_SIGN_DIR\unsigned\ under
+             unsigned. OpenMinutes's own binaries - the patched OpenMinutes.exe and the
+             uninstaller - are copied to $OPENMINUTES_CI_SIGN_DIR\unsigned\ under
              fixed names, and the SHA-256 of each is recorded in
-             $CADENCE_CI_SIGN_DIR\unsigned-map.json. The installer this pass
+             $OPENMINUTES_CI_SIGN_DIR\unsigned-map.json. The installer this pass
              produces is the unsigned build.
 
-    apply    Second pass, `tauri bundle`, from the same unpatched Cadence.exe,
+    apply    Second pass, `tauri bundle`, from the same unpatched OpenMinutes.exe,
              after SignPath signed the collected files into
-             $CADENCE_CI_SIGN_DIR\signed\. When Tauri asks to sign a file whose
+             $OPENMINUTES_CI_SIGN_DIR\signed\. When Tauri asks to sign a file whose
              SHA-256 is in the map, the signed copy replaces it. This works
              because both are reproducible: Tauri's patch of the main binary is
              a fixed byte substitution, and makensis writes a byte-identical
              uninstaller for identical inputs (checked with NSIS 3.11 on
              2026-11-20). If a hash does not match, the bytes SignPath signed
-             are not the bytes being shipped, and under CADENCE_CI_SIGN_STRICT=1
+             are not the bytes being shipped, and under OPENMINUTES_CI_SIGN_STRICT=1
              that fails the build instead of shipping an unsigned file.
              The installer itself is left alone: the workflow sends it to
              SignPath as a separate request once it exists.
-             Each replacement is appended to $CADENCE_CI_SIGN_DIR\applied.txt.
+             Each replacement is appended to $OPENMINUTES_CI_SIGN_DIR\applied.txt.
              makensis ignores the exit code of !uninstfinalize, so a failure
              while it runs this script for the uninstaller would not stop the
              build; the workflow checks applied.txt afterwards instead.
@@ -52,14 +52,14 @@
   signing something new, and this script has to be taught what it is.
 
   Environment:
-    CADENCE_CI_SIGN_MODE        collect (default) or apply.
-    CADENCE_CI_SIGN_DIR         Working folder. Default:
+    OPENMINUTES_CI_SIGN_MODE        collect (default) or apply.
+    OPENMINUTES_CI_SIGN_DIR         Working folder. Default:
                                 src-tauri\target\ci-sign (gitignored).
-    CADENCE_CI_SIGN_STRICT=1    apply: fail when one of Cadence's binaries has
+    OPENMINUTES_CI_SIGN_STRICT=1    apply: fail when one of OpenMinutes's binaries has
                                 no signed counterpart.
-    CADENCE_CI_EXPECTED_SIGNER  apply: a substring the signer certificate's
+    OPENMINUTES_CI_EXPECTED_SIGNER  apply: a substring the signer certificate's
                                 subject must contain (e.g. SignPath Foundation).
-    CADENCE_CI_MAIN_BINARY      Main executable's file name. Default Cadence.exe.
+    OPENMINUTES_CI_MAIN_BINARY      Main executable's file name. Default OpenMinutes.exe.
 #>
 param(
     [Parameter(Mandatory = $true, Position = 0)]
@@ -80,10 +80,10 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 
 $repo = Split-Path -Parent $PSScriptRoot
-$mode = if ($env:CADENCE_CI_SIGN_MODE) { $env:CADENCE_CI_SIGN_MODE.ToLowerInvariant() } else { 'collect' }
-$dir = if ($env:CADENCE_CI_SIGN_DIR) { $env:CADENCE_CI_SIGN_DIR } else { Join-Path $repo 'src-tauri\target\ci-sign' }
-$strict = $env:CADENCE_CI_SIGN_STRICT -eq '1'
-$mainBinary = if ($env:CADENCE_CI_MAIN_BINARY) { $env:CADENCE_CI_MAIN_BINARY } else { 'Cadence.exe' }
+$mode = if ($env:OPENMINUTES_CI_SIGN_MODE) { $env:OPENMINUTES_CI_SIGN_MODE.ToLowerInvariant() } else { 'collect' }
+$dir = if ($env:OPENMINUTES_CI_SIGN_DIR) { $env:OPENMINUTES_CI_SIGN_DIR } else { Join-Path $repo 'src-tauri\target\ci-sign' }
+$strict = $env:OPENMINUTES_CI_SIGN_STRICT -eq '1'
+$mainBinary = if ($env:OPENMINUTES_CI_MAIN_BINARY) { $env:OPENMINUTES_CI_MAIN_BINARY } else { 'OpenMinutes.exe' }
 $mapPath = Join-Path $dir 'unsigned-map.json'
 
 function Write-Hook([string]$message) {
@@ -131,7 +131,7 @@ function Get-FileKind([string]$file) {
 }
 
 if ($mode -ne 'collect' -and $mode -ne 'apply') {
-    Stop-Hook "CADENCE_CI_SIGN_MODE must be 'collect' or 'apply', not '$mode'."
+    Stop-Hook "OPENMINUTES_CI_SIGN_MODE must be 'collect' or 'apply', not '$mode'."
 }
 if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
     Stop-Hook "no such file: $Path"
@@ -165,7 +165,7 @@ switch ($kind) {
     }
 }
 
-# From here on: one of Cadence's own binaries (main or uninstaller).
+# From here on: one of OpenMinutes's own binaries (main or uninstaller).
 $fixedName = if ($kind -eq 'main') { $mainBinary } else { 'uninstall.exe' }
 $hash = Get-Sha256 $file
 
@@ -208,8 +208,8 @@ if ($signature.Status -ne 'Valid') {
     Stop-Hook "the signed copy of $signedName is not validly signed: $($signature.Status) ($($signature.StatusMessage))."
 }
 $subject = $signature.SignerCertificate.Subject
-if ($env:CADENCE_CI_EXPECTED_SIGNER -and ($subject -notlike "*$($env:CADENCE_CI_EXPECTED_SIGNER)*")) {
-    Stop-Hook "the signed copy of $signedName is signed by '$subject', not by '$($env:CADENCE_CI_EXPECTED_SIGNER)'."
+if ($env:OPENMINUTES_CI_EXPECTED_SIGNER -and ($subject -notlike "*$($env:OPENMINUTES_CI_EXPECTED_SIGNER)*")) {
+    Stop-Hook "the signed copy of $signedName is signed by '$subject', not by '$($env:OPENMINUTES_CI_EXPECTED_SIGNER)'."
 }
 if ($null -eq $signature.TimeStamperCertificate) {
     Stop-Hook "the signed copy of $signedName carries no timestamp; it would stop validating when the certificate expires."

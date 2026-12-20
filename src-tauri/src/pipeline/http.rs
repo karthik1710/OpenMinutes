@@ -9,7 +9,7 @@
 //!
 //! It is written by hand rather than pulled from a crate for the same reason:
 //! adding `reqwest` (or any HTTP client) to the dependency graph would destroy
-//! the cheap structural check that Cadence has no cloud path in it —
+//! the cheap structural check that OpenMinutes has no cloud path in it —
 //! `cargo tree` showing no HTTP stack at all. [`Multipart`] exists for the
 //! same reason: whisper-server takes audio as a `multipart/form-data` upload,
 //! and that format is a dozen lines of string building, not a crate.
@@ -188,7 +188,7 @@ pub struct Multipart {
     body: Vec<u8>,
 }
 
-const BOUNDARY: &str = "----CadenceLoopbackBoundary";
+const BOUNDARY: &str = "----OpenMinutesLoopbackBoundary";
 
 impl Multipart {
     pub fn new() -> Self {

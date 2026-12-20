@@ -1,4 +1,4 @@
-# Cadence unparliamentary-language lexicon — English
+# OpenMinutes unparliamentary-language lexicon — English
 #
 # Format, one term per line:
 #
@@ -21,7 +21,7 @@
 # This file is compiled into the binary. To add terms for one organisation
 # without rebuilding, put a file of the same format at
 #
-#   %APPDATA%\com.cadence.app\lexicon\en.txt
+#   %APPDATA%\com.openminutes.app\lexicon\en.txt
 #
 # and it will be merged over this one at load time. An override entry for a
 # term already listed here replaces its category and severity.

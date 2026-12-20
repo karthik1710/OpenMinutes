@@ -1,6 +1,6 @@
-THIRD-PARTY NOTICES FOR THE NATIVE RUNTIMES BUNDLED WITH CADENCE
+THIRD-PARTY NOTICES FOR THE NATIVE RUNTIMES BUNDLED WITH OPENMINUTES
 
-Cadence's installer includes unmodified binary releases of three open-source
+OpenMinutes's installer includes unmodified binary releases of three open-source
 speech and language runtimes, each in its own folder under "runtimes\":
 
   runtimes\whisper\  whisper.cpp b4938      (MIT)
@@ -10,14 +10,14 @@ speech and language runtimes, each in its own folder under "runtimes\":
   runtimes\sherpa\   sherpa-onnx v1.13.6    (Apache-2.0), with ONNX Runtime 1.27.1 (MIT)
                      https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.13.6
 
-Only the executables Cadence runs and the DLLs shipped in each release archive
+Only the executables OpenMinutes runs and the DLLs shipped in each release archive
 are included. The files are byte-for-byte the upstream release files, except
 that they may carry an added Authenticode signature. Source code for each
-project is available at the URLs above; Cadence does not modify it.
+project is available at the URLs above; OpenMinutes does not modify it.
 
 The license texts below are reproduced from the upstream projects. Where a
 project's binaries statically include other open-source code, that code's
-license follows the project's own. Cadence's own license is in LICENSE.
+license follows the project's own. OpenMinutes's own license is in LICENSE.
 
 Contents
   1. whisper.cpp ........................ MIT

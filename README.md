@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="public/logo.png" alt="Cadence logo" width="96" height="96">
+<img src="public/logo.png" alt="OpenMinutes logo" width="96" height="96">
 
-# Cadence
+# OpenMinutes
 
 **Local-first meeting transcription and minutes-of-meeting, entirely on your laptop.**
 
@@ -21,7 +21,7 @@ No cloud STT. No cloud LLM. No telemetry. No internet required after setup.
 
 ---
 
-Cadence records a physical meeting from a microphone and, on that same machine, turns it into a speaker-labelled transcript and a structured Minutes of Meeting — decisions, action items, open questions, risks. Meeting audio is some of the most sensitive data an organization produces, so the answer here is architectural rather than a privacy policy: the AI runtime is Rust-orchestrated native binaries only, so there is no cloud dependency to misconfigure and no telemetry to opt out of.
+OpenMinutes records a physical meeting from a microphone and, on that same machine, turns it into a speaker-labelled transcript and a structured Minutes of Meeting — decisions, action items, open questions, risks. Meeting audio is some of the most sensitive data an organization produces, so the answer here is architectural rather than a privacy policy: the AI runtime is Rust-orchestrated native binaries only, so there is no cloud dependency to misconfigure and no telemetry to opt out of.
 
 It is built for real-world mixed-language meetings: **English, Tamil, and code-switched "Tanglish" within the same sentence** are all first-class, not an afterthought.
 
@@ -76,7 +76,7 @@ No Python, PyTorch, Docker or WSL — at development time or at runtime. [docs/a
 
 ## Building from source
 
-Cadence targets **Windows 11 (x64)**. Everything below runs in PowerShell from the repository root.
+OpenMinutes targets **Windows 11 (x64)**. Everything below runs in PowerShell from the repository root.
 
 ### 1. Prerequisites
 
@@ -93,8 +93,8 @@ Verify with `node --version` (v20 or newer), `cargo --version` and `rustc --vers
 ### 2. Clone and install
 
 ```powershell
-git clone https://github.com/karthik1710/Cadence.git
-cd Cadence
+git clone https://github.com/karthik1710/OpenMinutes.git
+cd OpenMinutes
 npm install
 ```
 
@@ -102,13 +102,13 @@ The first `cargo` build compiles the whole Tauri dependency tree and takes sever
 
 ### 3. Install the AI models
 
-An installed Cadence carries its three native runtimes — whisper.cpp, llama.cpp and sherpa-onnx — inside the installer, in `runtimes\` next to the app, so it never downloads an executable. It ships **no model weights**, though: they are data files of several gigabytes, installed afterwards. A source checkout has no runtimes until `scripts\prepare-runtimes.ps1` runs (step 5 does that for you), so in development they are downloaded like the models. Either launch the app, which opens on a setup screen listing every missing download and its size and installs them one at a time after one click (recommended; **Settings → Models** installs, verifies or reinstalls single items later), or run the dev-time script:
+An installed OpenMinutes carries its three native runtimes — whisper.cpp, llama.cpp and sherpa-onnx — inside the installer, in `runtimes\` next to the app, so it never downloads an executable. It ships **no model weights**, though: they are data files of several gigabytes, installed afterwards. A source checkout has no runtimes until `scripts\prepare-runtimes.ps1` runs (step 5 does that for you), so in development they are downloaded like the models. Either launch the app, which opens on a setup screen listing every missing download and its size and installs them one at a time after one click (recommended; **Settings → Models** installs, verifies or reinstalls single items later), or run the dev-time script:
 
 ```powershell
 .\scripts\setup-models.ps1
 ```
 
-Both install into `%APPDATA%\com.cadence.app\models\` — one folder per runtime when the runtimes are not bundled (`bin\whisper\`, `bin\llama\`, `bin\sherpa\`, because whisper.cpp and llama.cpp ship same-named DLLs from different versions), plus `stt\`, `llm\`, `diarization\`, `denoise\` and `vad\` — the same location the shipped app resolves at runtime. The script is safe to re-run; every step is skipped if its output already exists. This is the only step that needs an internet connection — after it completes, the app runs fully offline.
+Both install into `%APPDATA%\com.openminutes.app\models\` — one folder per runtime when the runtimes are not bundled (`bin\whisper\`, `bin\llama\`, `bin\sherpa\`, because whisper.cpp and llama.cpp ship same-named DLLs from different versions), plus `stt\`, `llm\`, `diarization\`, `denoise\` and `vad\` — the same location the shipped app resolves at runtime. The script is safe to re-run; every step is skipped if its output already exists. This is the only step that needs an internet connection — after it completes, the app runs fully offline.
 
 ### 4. Run in development
 
@@ -124,9 +124,9 @@ npm run tauri build      # local test build; warns about anything left unsigned
 npm run release          # release build; fails unless every binary is signed
 ```
 
-Before bundling, Tauri runs `scripts\prepare-runtimes.ps1`. It downloads the three pinned runtime release archives into `vendor\cache\`, refuses any whose SHA-256 differs from the pin, keeps only the executables Cadence launches plus their DLLs, signs them, and records a SHA-256 for every shipped file in `vendor\runtimes\manifest.json` (Settings → Models → Verify checks the installed copy against it). Signing identities, timestamping and how to check a finished installer are in [docs/release.md](docs/release.md).
+Before bundling, Tauri runs `scripts\prepare-runtimes.ps1`. It downloads the three pinned runtime release archives into `vendor\cache\`, refuses any whose SHA-256 differs from the pin, keeps only the executables OpenMinutes launches plus their DLLs, signs them, and records a SHA-256 for every shipped file in `vendor\runtimes\manifest.json` (Settings → Models → Verify checks the installed copy against it). Signing identities, timestamping and how to check a finished installer are in [docs/release.md](docs/release.md).
 
-Artifacts land in `src-tauri/target/release/`: `Cadence.exe` and `bundle/nsis/Cadence_<version>_x64-setup.exe`, a per-user installer that installs to `%LOCALAPPDATA%\Cadence` with no administrator rights. The release profile uses `opt-level = 3`, LTO and a single codegen unit, so a clean release build is noticeably slower than a debug one; it is also the profile the processing-time budget in [docs/benchmarks.md](docs/benchmarks.md) assumes.
+Artifacts land in `src-tauri/target/release/`: `OpenMinutes.exe` and `bundle/nsis/OpenMinutes_<version>_x64-setup.exe`, a per-user installer that installs to `%LOCALAPPDATA%\OpenMinutes` with no administrator rights. The release profile uses `opt-level = 3`, LTO and a single codegen unit, so a clean release build is noticeably slower than a debug one; it is also the profile the processing-time budget in [docs/benchmarks.md](docs/benchmarks.md) assumes.
 
 ### 6. Checks and headless tools
 
@@ -156,7 +156,7 @@ There is no ESLint/Prettier config and no JS test runner: `npm run build` is the
 | `link.exe not found`, or linker errors | Install the *Desktop development with C++* workload in Visual Studio Build Tools |
 | `cargo run` can't determine which binary to run | The crate has multiple binaries; `Cargo.toml` sets `default-run = "app"` — don't remove it |
 | App starts but every pipeline stage errors | Models aren't installed — run the Model Manager or `scripts\setup-models.ps1` |
-| Verify fails on a runtime marked "Included with Cadence" | A file in the installed `runtimes\` folder changed or was added; reinstall Cadence (the app never downloads the executables it ships) |
+| Verify fails on a runtime marked "Included with OpenMinutes" | A file in the installed `runtimes\` folder changed or was added; reinstall OpenMinutes (the app never downloads the executables it ships) |
 | `prepare-runtimes.ps1` says an archive does not match its pinned SHA-256 | Upstream changed the release file, or the download was corrupted. Do not edit the pin to make it pass; re-verify the release first |
 | Long speech collapses into one short line | whisper.cpp must be invoked with `--max-len 80 --split-on-word --max-context 0`; see [docs/benchmarks.md](docs/benchmarks.md) |
 | Port 1420 already in use | Another `tauri dev` is running; stop it before starting a new one |
@@ -166,7 +166,7 @@ There is no ESLint/Prettier config and no JS test runner: `npm run build` is the
 
 ## Releases and code signing
 
-Installers are built from this repository by GitHub Actions ([release workflow](.github/workflows/release.yml)) and published on the [Releases page](https://github.com/karthik1710/Cadence/releases). Each one comes with a `SHA256SUMS.txt` and a build provenance attestation (`gh attestation verify <installer> --repo karthik1710/Cadence`).
+Installers are built from this repository by GitHub Actions ([release workflow](.github/workflows/release.yml)) and published on the [Releases page](https://github.com/karthik1710/OpenMinutes/releases). Each one comes with a `SHA256SUMS.txt` and a build provenance attestation (`gh attestation verify <installer> --repo karthik1710/OpenMinutes`).
 
 **Releases are not code-signed yet**, so Windows SmartScreen warns before an installer runs. Those builds are labelled "unsigned test build". The project intends to apply for free open-source code signing from SignPath Foundation. **[Code signing policy](docs/code-signing-policy.md)**: what is and is not signed, who approves signing, and the privacy statement.
 
@@ -179,7 +179,7 @@ How the pipeline builds and signs, and how to check an installer, is in [docs/re
 ## Project structure
 
 ```text
-Cadence/
+OpenMinutes/
 ├── src/                    # React UI
 ├── src-tauri/              # Rust: native commands, audio capture, AI pipeline orchestration
 │   ├── src/pipeline/       # preprocess → diarize → STT → align → MoM, plus llm/ providers
@@ -200,7 +200,7 @@ Cadence/
 
 ## Privacy
 
-- Audio, transcripts and minutes are written only to `%APPDATA%\com.cadence.app\` on the recording machine.
+- Audio, transcripts and minutes are written only to `%APPDATA%\com.openminutes.app\` on the recording machine.
 - The crate links no HTTP client. The two narrow exceptions are documented and auditable: `curl.exe`/`tar.exe` shellouts for one-time model downloads (model data only in an installed build, whose runtimes ship inside the installer), and a hand-rolled **loopback-only** client that drives the local `llama-server.exe` and `whisper-server.exe`.
 - No analytics, no crash reporting, no update pings.
 - A test suite (`src-tauri/tests/offline_guarantee.rs`, run by `cargo test`) enforces all of that structurally: no HTTP, TLS, telemetry or cloud-SDK crate in the linked dependency graph, no absolute URLs in crate source but the model catalog's, one socket-opening module hard-wired to `127.0.0.1`, no network capability in the Tauri config, and no Python runtime anywhere. It proves no outbound code path exists — **not** that the app runs correctly with the adapter disabled, which still needs a human to check.

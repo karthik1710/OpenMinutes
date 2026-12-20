@@ -64,7 +64,7 @@ export function SpeakerCountField({ value, onChange, disabled }: Props) {
       </span>
       {selected === MANY && (
         <span className="field-hint">
-          Cadence detects speakers automatically for larger groups.
+          OpenMinutes detects speakers automatically for larger groups.
         </span>
       )}
     </label>

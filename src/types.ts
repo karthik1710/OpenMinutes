@@ -221,7 +221,7 @@ export interface ModelStatus {
   required: boolean;
   recorded_sha256: string | null;
   /** A runtime shipped inside the installer: never downloaded or reinstalled
-   * from the app (reinstalling Cadence repairs it), only verified. */
+   * from the app (reinstalling OpenMinutes repairs it), only verified. */
   bundled: boolean;
 }
 
@@ -252,7 +252,7 @@ export interface RetiredModel {
   label: string;
   path: string;
   size_mb: number;
-  /** An earlier Cadence build installed it (vs. a file nobody recognises). */
+  /** An earlier OpenMinutes build installed it (vs. a file nobody recognises). */
   from_previous_version: boolean;
 }
 

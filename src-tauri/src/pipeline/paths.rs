@@ -187,7 +187,7 @@ pub fn selected_llm_entry(settings: &Settings) -> Option<&'static models_manager
 /// same models the desktop app uses.
 pub fn default_data_dir() -> Result<PathBuf, String> {
     std::env::var("APPDATA")
-        .map(|appdata| PathBuf::from(appdata).join("com.cadence.app"))
+        .map(|appdata| PathBuf::from(appdata).join("com.openminutes.app"))
         .map_err(|_| "APPDATA is not set — pass a data dir explicitly".to_string())
 }
 
@@ -207,7 +207,7 @@ mod tests {
 
     #[test]
     fn each_runtime_runs_from_its_own_folder_or_its_legacy_one() {
-        let dir = std::env::temp_dir().join(format!("cadence-paths-runtimes-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("openminutes-paths-runtimes-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let bin = models_dir(&dir).join("bin");
         let settings = Settings::default();
@@ -247,7 +247,7 @@ mod tests {
 
     #[test]
     fn a_bundled_runtime_wins_over_the_downloaded_copies() {
-        let dir = std::env::temp_dir().join(format!("cadence-paths-bundled-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("openminutes-paths-bundled-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let bin = models_dir(&dir).join("bin");
         let bundled = dir.join("install").join("runtimes");
@@ -282,7 +282,7 @@ mod tests {
 
     #[test]
     fn the_audio_quality_models_never_block_a_run() {
-        let dir = std::env::temp_dir().join("cadence-paths-audio-optional");
+        let dir = std::env::temp_dir().join("openminutes-paths-audio-optional");
         let _ = std::fs::remove_dir_all(&dir);
         let settings = Settings::default();
         let missing = ModelPaths::unchecked(&dir, &settings).missing(&dir, &settings);
@@ -291,7 +291,7 @@ mod tests {
 
     #[test]
     fn nothing_is_installed_in_an_empty_data_dir() {
-        let dir = std::env::temp_dir().join("cadence-paths-empty");
+        let dir = std::env::temp_dir().join("openminutes-paths-empty");
         let _ = std::fs::remove_dir_all(&dir);
         let settings = Settings::default();
         let paths = ModelPaths::unchecked(&dir, &settings);
@@ -302,7 +302,7 @@ mod tests {
 
     #[test]
     fn turning_off_mom_drops_the_llm_requirement() {
-        let dir = std::env::temp_dir().join("cadence-paths-nollm");
+        let dir = std::env::temp_dir().join("openminutes-paths-nollm");
         let _ = std::fs::remove_dir_all(&dir);
         let settings = Settings {
             generate_mom: false,
