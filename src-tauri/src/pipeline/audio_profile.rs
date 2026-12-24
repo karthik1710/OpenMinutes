@@ -643,7 +643,7 @@ mod tests {
     #[test]
     fn rms_of_a_sine_is_peak_over_root_two() {
         let samples = tone(16_000, 1.0, 440.0, 1.0);
-        assert!((rms(&samples) - 0.70710678).abs() < 1e-3);
+        assert!((rms(&samples) - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-3);
         assert_eq!(rms(&[]), 0.0);
     }
 
