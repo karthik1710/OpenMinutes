@@ -29,6 +29,7 @@ function App() {
   // launch asks again while models are still missing.
   const [setupSkipped, setSetupSkipped] = useState(false);
   const [historyToken, setHistoryToken] = useState(0);
+  const [deletedId, setDeletedId] = useState<string | null>(null);
   const { theme, toggleTheme, persistError, dismissPersistError, syncTheme } = useTheme();
 
   // Checked up front, not after a meeting has been captured: a missing model
@@ -138,6 +139,7 @@ function App() {
                 meetingId={openMeetingId}
                 onBack={() => setOpenMeetingId(null)}
                 onDeleted={() => {
+                  setDeletedId(openMeetingId);
                   setOpenMeetingId(null);
                   setHistoryToken((n) => n + 1);
                   setTab("meetings");
@@ -145,14 +147,6 @@ function App() {
               />
             ) : (
               <>
-                {tab === "record" && (
-                  <RecordingPanel
-                    onOpenMeeting={setOpenMeetingId}
-                    setupReady={setupStatus?.ready ?? false}
-                    missingModels={setupStatus?.missing ?? []}
-                    onOpenSetup={openSetup}
-                  />
-                )}
                 {tab === "meetings" && (
                   <HistoryView onOpenMeeting={setOpenMeetingId} reloadToken={historyToken} />
                 )}
@@ -162,6 +156,20 @@ function App() {
               </>
             )}
           </>
+        )}
+
+        {/* Stays mounted and is only hidden: it owns the Stop button and the
+            meter of a recording that carries on whatever is on screen. */}
+        {!checking && (
+          <div hidden={showSetup || openMeetingId !== null || tab !== "record"}>
+            <RecordingPanel
+              onOpenMeeting={setOpenMeetingId}
+              setupReady={setupStatus?.ready ?? false}
+              missingModels={setupStatus?.missing ?? []}
+              onOpenSetup={openSetup}
+              deletedMeetingId={deletedId}
+            />
+          </div>
         )}
       </div>
     </main>

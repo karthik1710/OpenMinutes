@@ -9,11 +9,12 @@ use crate::export::{self, Format};
 use crate::pipeline::models::{MeetingMetadata, Mom, Transcript};
 use crate::pipeline::redact::{self, RedactionSummary, ScanOptions};
 use crate::pipeline::topic::{self, MeetingClassification};
-use crate::processing::app_data_dir;
+use crate::audio::RecordingState;
+use crate::processing::{app_data_dir, ensure_meeting_idle, ProcessingState};
 use crate::settings;
 use crate::storage;
 use serde::Serialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, State};
 
 #[derive(Serialize)]
 pub struct MeetingSummary {
@@ -99,8 +100,14 @@ pub fn rename_speaker(
 }
 
 #[tauri::command]
-pub fn delete_meeting(app: AppHandle, meeting_id: String) -> Result<(), String> {
+pub fn delete_meeting(
+    app: AppHandle,
+    processing: State<ProcessingState>,
+    recording: State<RecordingState>,
+    meeting_id: String,
+) -> Result<(), String> {
     let data_dir = app_data_dir(&app)?;
+    ensure_meeting_idle(processing.inner(), recording.inner(), &data_dir, &meeting_id)?;
     storage::delete_meeting(&data_dir, &meeting_id)
 }
 

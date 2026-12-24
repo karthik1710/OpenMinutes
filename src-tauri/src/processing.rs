@@ -6,6 +6,7 @@
 //! shells out to the installed native binaries and returns immediately, and
 //! the UI polls `get_processing_status`.
 
+use crate::audio::{self, RecordingState};
 use crate::pipeline::models::{MeetingMetadata, MeetingState, MeetingStatus};
 use crate::pipeline::paths::ModelPaths;
 use crate::pipeline::{self, PipelineConfig, RunRequest};
@@ -29,6 +30,36 @@ pub fn app_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
 fn set_status(statuses: &ProcessingState, meeting_id: &str, status: MeetingStatus) {
     if let Ok(mut map) = statuses.lock() {
         map.insert(meeting_id.to_string(), status);
+    }
+}
+
+/// Why a meeting cannot be processed or deleted right now, if it cannot.
+fn busy_reason(status: Option<&str>, recording: bool) -> Option<&'static str> {
+    if recording {
+        Some("This meeting is still being recorded. Stop the recording first.")
+    } else if status == Some("processing") {
+        Some("This meeting is already being processed. Wait for it to finish.")
+    } else {
+        None
+    }
+}
+
+/// Refuses work that would run a second pipeline over a meeting's files, or
+/// read or remove them while they are still being written.
+pub fn ensure_meeting_idle(
+    statuses: &ProcessingState,
+    recording: &RecordingState,
+    data_dir: &std::path::Path,
+    meeting_id: &str,
+) -> Result<(), String> {
+    let dir = storage::meeting_dir(data_dir, meeting_id)?;
+    let status = statuses
+        .lock()
+        .ok()
+        .and_then(|m| m.get(meeting_id).map(|s| s.status.clone()));
+    match busy_reason(status.as_deref(), audio::is_recording_into(recording, &dir)) {
+        Some(reason) => Err(reason.to_string()),
+        None => Ok(()),
     }
 }
 
@@ -82,11 +113,13 @@ pub fn finalize_recording(
 pub fn start_processing(
     app: AppHandle,
     state: State<ProcessingState>,
+    recording: State<RecordingState>,
     meeting_id: String,
     expected_speakers: Option<u32>,
 ) -> Result<(), String> {
     let expected_speakers = pipeline::validate_expected_speakers(expected_speakers)?;
     let data_dir = app_data_dir(&app)?;
+    ensure_meeting_idle(state.inner(), recording.inner(), &data_dir, &meeting_id)?;
     let dir = storage::meeting_dir(&data_dir, &meeting_id)?;
     let original = dir.join("original.wav");
     if !original.exists() {
@@ -195,9 +228,11 @@ pub fn start_processing(
 pub fn regenerate_mom(
     app: AppHandle,
     state: State<ProcessingState>,
+    recording: State<RecordingState>,
     meeting_id: String,
 ) -> Result<(), String> {
     let data_dir = app_data_dir(&app)?;
+    ensure_meeting_idle(state.inner(), recording.inner(), &data_dir, &meeting_id)?;
     let dir = storage::meeting_dir(&data_dir, &meeting_id)?;
     if !dir.join("transcript.json").exists() {
         return Err(
@@ -343,4 +378,18 @@ fn new_meeting_id() -> String {
         .build_hasher()
         .finish();
     format!("{millis:011x}{sequence:04x}{random:016x}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::busy_reason;
+
+    #[test]
+    fn a_meeting_being_recorded_or_processed_is_busy() {
+        assert!(busy_reason(None, true).is_some());
+        assert!(busy_reason(Some("processing"), false).is_some());
+        for settled in [None, Some("completed"), Some("failed")] {
+            assert!(busy_reason(settled, false).is_none());
+        }
+    }
 }
