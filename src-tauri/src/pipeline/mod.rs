@@ -9,6 +9,7 @@ pub mod http;
 pub mod llm;
 pub mod models;
 pub mod noise_class;
+pub mod omni;
 pub mod mom;
 pub mod paths;
 pub mod preprocess;

@@ -43,6 +43,7 @@ original.wav → preprocess (16kHz mono, GTCRN, level stages) → VAD → diariz
 | `diarization.rs` | Spawns sherpa-onnx's offline speaker-diarization CLI, parses its stdout intervals |
 | `stt.rs` | Spawns whisper.cpp `whisper-cli.exe`, parses its JSON output, and assembles per-token offsets into word timestamps |
 | `codeswitch.rs` | Per-block transcription for mixed English/Tamil audio, and the timestamp remapping back onto the original timeline |
+| `omni.rs` | Code-switched mode once both optional Omnilingual models are installed: routes each block by the script Omnilingual 300M writes, Tamil to Omnilingual 1B (`sherpa-onnx-offline.exe`), the rest to whisper-server; falls back to `codeswitch.rs` on any failure |
 | `align.rs` | Merges STT segments with diarization intervals into the speaker-labelled transcript, after absorbing short gapless diarization "islands", splitting a segment on a word boundary when the speaker changes inside it |
 | `redact.rs` | Unparliamentary-language detection over transcript turns — annotations, never edits |
 | `topic.rs` | Meeting type and topic tags from the transcript, lexical and deterministic |
@@ -52,7 +53,7 @@ original.wav → preprocess (16kHz mono, GTCRN, level stages) → VAD → diariz
 | `llm/` | `LlmProvider` trait and `LlamaCppProvider` driving `llama-server.exe` |
 | `http.rs` | The hand-rolled loopback-only HTTP/1.1 client, shared by `llama-server.exe` and `whisper-server.exe` |
 | `models.rs` | Serde types for every artifact, plus MoM schema validation |
-| `proc.rs` | `run_measured`: wall time + peak RAM for every native stage, on every real run — not just benchmarks |
+| `proc.rs` | `run_measured`: wall time + peak RAM for every native stage, on every real run — not just benchmarks; `run_measured_within` adds a kill-on-timeout |
 
 Each stage writes its raw output (`diarization.json`, `stt.json`) before the next runs, kept separate from the derived `transcript.json`, so a late failure never costs earlier work.
 
@@ -234,7 +235,7 @@ Resolution is decided per runtime, on its launcher, in this order: **the bundled
 
 The download path for runtimes is unchanged and still works. It is what a development build without bundled runtimes uses.
 
-**The downloaded layout.** Without a bundled copy, each runtime installs into **its own folder** — `<models>/bin/whisper/` (`whisper-cli.exe`, `whisper-server.exe`), `<models>/bin/llama/` (`llama-server.exe`) and `<models>/bin/sherpa/` (diarization, `sherpa-onnx-offline-denoiser.exe` for GTCRN, `sherpa-onnx-vad.exe`, and onnxruntime) — with that release's `.exe`/`.dll` files flattened into it. Everything that launches a native tool resolves it through `models_manager::runtime_dir` / `runtime_binary`; nothing builds a runtime path by hand.
+**The downloaded layout.** Without a bundled copy, each runtime installs into **its own folder** — `<models>/bin/whisper/` (`whisper-cli.exe`, `whisper-server.exe`), `<models>/bin/llama/` (`llama-server.exe`) and `<models>/bin/sherpa/` (diarization, `sherpa-onnx-offline-denoiser.exe` for GTCRN, `sherpa-onnx-vad.exe`, `sherpa-onnx-offline.exe` for the optional Omnilingual STT models, and onnxruntime) — with that release's `.exe`/`.dll` files flattened into it. Everything that launches a native tool resolves it through `models_manager::runtime_dir` / `runtime_binary`; nothing builds a runtime path by hand.
 
 **Why: the runtimes ship DLLs with the same names.** whisper.cpp and llama.cpp both ship `ggml.dll`, `ggml-base.dll` and `ggml-cpu-*.dll`, built from different ggml versions. Builds before 2026-11-19 flattened all three runtimes into one shared `<models>/bin/`, so whichever installed last won. On the test machine whisper.cpp b4938 had been running on llama.cpp b10717's ggml — working by ABI luck — and reinstalling whisper.cpp would have put the older ggml under `llama-server.exe`. Windows resolves an executable's DLLs from its own folder first, so a folder per runtime is what keeps each tool on the DLLs it was built against. **Never flatten them into one folder again.** The isolation has a measured price — whisper.cpp now runs on its own, older ggml, ~32% slower on STT than on the one it was borrowing ([benchmarks.md](benchmarks.md#runtime-isolation-and-the-first-in-app-run-2026-11-19)) — and the remedy for that is a newer whisper.cpp release, not shared DLLs ([roadmap.md](roadmap.md) backlog).
 

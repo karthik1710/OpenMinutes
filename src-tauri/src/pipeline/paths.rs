@@ -25,6 +25,13 @@ pub struct ModelPaths {
     pub llm_model: PathBuf,
     pub diarization_segmentation_model: PathBuf,
     pub diarization_embedding_model: PathBuf,
+    /// Folders of the two optional Omnilingual ASR models (`model.int8.onnx`
+    /// + `tokens.txt` each): 300M routes code-switched blocks by script, 1B
+    /// transcribes the Tamil ones. Never in `missing()`: without them
+    /// code-switched mode runs on whisper alone, exactly as before they
+    /// existed. See `pipeline::omni`.
+    pub omni_router_dir: PathBuf,
+    pub omni_tamil_dir: PathBuf,
     /// Set when the user turned MoM generation off — the LLM is then not
     /// required to be installed.
     pub llm_required: bool,
@@ -88,6 +95,8 @@ impl ModelPaths {
             llm_model: catalog_path(&models, &llm_id),
             diarization_segmentation_model: catalog_path(&models, "diarization-segmentation"),
             diarization_embedding_model: catalog_path(&models, "diarization-embedding"),
+            omni_router_dir: catalog_dir(&models, OMNI_ROUTER_ID),
+            omni_tamil_dir: catalog_dir(&models, OMNI_TAMIL_ID),
             llm_required: settings.generate_mom,
         }
     }
@@ -148,7 +157,18 @@ impl ModelPaths {
         self.sherpa_dir
             .join("sherpa-onnx-offline-speaker-diarization.exe")
     }
+
+    /// sherpa-onnx's offline recognizer, which runs the Omnilingual models in
+    /// code-switched mode. Not in `missing()`: a runtime without it (one
+    /// installed before it was bundled) falls back to whisper alone.
+    pub fn sherpa_offline(&self) -> PathBuf {
+        self.sherpa_dir.join("sherpa-onnx-offline.exe")
+    }
 }
+
+/// Catalog ids of the two optional Omnilingual ASR models.
+pub const OMNI_ROUTER_ID: &str = "stt-omni-300m";
+pub const OMNI_TAMIL_ID: &str = "stt-omni-1b";
 
 /// One executable of a native runtime under a data dir — the denoiser and the
 /// VAD, which run outside a `ModelPaths`. Resolves exactly as `ModelPaths`
@@ -167,6 +187,13 @@ fn catalog_path(models_dir: &Path, id: &str) -> PathBuf {
         // than silently substituting a different model.
         None => models_dir.join("unknown").join(id),
     }
+}
+
+/// The folder holding a catalog entry's primary file — for an archive that
+/// unpacks into a folder of its own, that folder.
+fn catalog_dir(models_dir: &Path, id: &str) -> PathBuf {
+    let file = catalog_path(models_dir, id);
+    file.parent().map(Path::to_path_buf).unwrap_or(file)
 }
 
 fn installed(models_dir: &Path, id: &str) -> bool {
@@ -287,6 +314,29 @@ mod tests {
         let settings = Settings::default();
         let missing = ModelPaths::unchecked(&dir, &settings).missing(&dir, &settings);
         assert!(!missing.iter().any(|id| id == "denoise-gtcrn" || id == "vad-silero"));
+    }
+
+    #[test]
+    fn the_omnilingual_models_resolve_to_their_unpacked_folders_and_never_block_a_run() {
+        let dir = std::env::temp_dir().join("openminutes-paths-omni");
+        let _ = std::fs::remove_dir_all(&dir);
+        let settings = Settings::default();
+        let paths = ModelPaths::unchecked(&dir, &settings);
+        let stt = models_dir(&dir).join("stt");
+        assert_eq!(
+            paths.omni_router_dir,
+            stt.join("sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-int8-2025-11-12")
+        );
+        assert_eq!(
+            paths.omni_tamil_dir,
+            stt.join("sherpa-onnx-omnilingual-asr-1600-languages-1B-ctc-int8-2025-11-12")
+        );
+        assert_eq!(
+            paths.sherpa_offline(),
+            models_dir(&dir).join("bin").join("sherpa").join("sherpa-onnx-offline.exe")
+        );
+        let missing = paths.missing(&dir, &settings);
+        assert!(!missing.iter().any(|id| id == OMNI_ROUTER_ID || id == OMNI_TAMIL_ID));
     }
 
     #[test]

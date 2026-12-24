@@ -104,7 +104,8 @@ $runtimes = @(
         Launch  = @(
             'sherpa-onnx-offline-speaker-diarization.exe',
             'sherpa-onnx-offline-denoiser.exe',
-            'sherpa-onnx-vad.exe'
+            'sherpa-onnx-vad.exe',
+            'sherpa-onnx-offline.exe'
         )
     }
 )

@@ -469,8 +469,8 @@ export function SettingsView({ onSetupChanged, onThemeSaved }: Props) {
                             >
                               Verify
                             </button>
-                            {/* The backend refuses to remove a required model,
-                                and every catalog entry is required. */}
+                            {/* The backend refuses to remove a required model;
+                                only the optional Omnilingual models offer this. */}
                             {!model.required && (
                               <button
                                 type="button"

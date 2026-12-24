@@ -5,10 +5,12 @@
 //! monolingual meeting and wrong for the meetings this app exists for, which
 //! switch between English and Tamil mid-sentence — see
 //! [`crate::pipeline::codeswitch`], which is where the code-switched mode
-//! actually lives.
+//! actually lives, and [`crate::pipeline::omni`], which routes its Tamil
+//! blocks to Omnilingual ASR when those optional models are installed.
 
 use crate::pipeline::codeswitch;
 use crate::pipeline::models::{SttSegment, SttWord};
+use crate::pipeline::omni;
 use crate::pipeline::paths::ModelPaths;
 use crate::pipeline::proc::{self, StageMetrics};
 use crate::pipeline::vad::SpeechSegment;
@@ -213,12 +215,15 @@ pub fn transcribe(request: &SttRequest) -> Result<SttOutcome, String> {
     let mut warnings = Vec::new();
 
     if language == SttLanguage::CodeSwitched {
-        match run_code_switched(request) {
+        match run_code_switched(request, &mut warnings) {
             // Not worth blocking — a short recording detects on the same audio
             // either way, so the single pass below is the *correct* answer,
             // not a degraded one, and says nothing.
             Ok(None) => {}
-            Ok(Some(outcome)) => return Ok(outcome),
+            Ok(Some(mut outcome)) => {
+                outcome.warnings = warnings;
+                return Ok(outcome);
+            }
             Err(reason) => warnings.push(format!(
                 "Mixed-language transcription could not run, so this recording was transcribed \
 in one language detected from its opening seconds. Tamil or English may be degraded wherever \
@@ -237,7 +242,17 @@ the speakers switched. Cause: {reason}"
     })
 }
 
-fn run_code_switched(request: &SttRequest) -> Result<Option<SttOutcome>, String> {
+/// Code-switched mode: routed through Omnilingual when both of its models are
+/// installed (`pipeline::omni`), whisper block by block otherwise.
+///
+/// A routed run that fails falls back to whisper's block path, not straight
+/// to a single pass: that is exactly what this mode did before routing
+/// existed, so the meeting loses only the Tamil improvement, and `warnings`
+/// says so.
+fn run_code_switched(
+    request: &SttRequest,
+    warnings: &mut Vec<String>,
+) -> Result<Option<SttOutcome>, String> {
     let Some(speech) = request.speech.filter(|s| !s.is_empty()) else {
         return Err(
             "voice activity detection found no speech regions to place block boundaries in \
@@ -246,22 +261,44 @@ fn run_code_switched(request: &SttRequest) -> Result<Option<SttOutcome>, String>
         );
     };
 
-    let outcome = codeswitch::transcribe(&codeswitch::BlockRun {
+    let run = codeswitch::BlockRun {
         paths: request.paths,
         wav_path: request.wav_path,
         speech,
         threads: request.config.stt_threads,
         pad_ms: request.config.vad_pad_ms,
         data_dir: request.data_dir,
-    })?;
+    };
 
-    Ok(outcome.map(|outcome| SttOutcome {
+    if omni::recognizer_missing(request.paths) {
+        warnings.push(format!(
+            "The Omnilingual Tamil models are installed, but {} is missing from the sherpa-onnx \
+runtime, so this recording was transcribed with Whisper alone and Tamil may be less accurate. \
+Reinstall OpenMinutes (or the sherpa-onnx runtime from Settings → Models) to restore it.",
+            request.paths.sherpa_offline().display()
+        ));
+    }
+    if omni::is_available(request.paths) {
+        match omni::transcribe(&run) {
+            Ok(outcome) => return Ok(outcome.map(into_stt_outcome)),
+            Err(reason) => warnings.push(format!(
+                "Tamil transcription with the Omnilingual models could not run, so this recording \
+was transcribed with Whisper alone. Tamil may be less accurate. Cause: {reason}"
+            )),
+        }
+    }
+
+    Ok(codeswitch::transcribe(&run)?.map(into_stt_outcome))
+}
+
+fn into_stt_outcome(outcome: codeswitch::BlockOutcome) -> SttOutcome {
+    SttOutcome {
         languages: distinct_languages(&outcome.segments),
         segments: outcome.segments,
         metrics: outcome.metrics,
         warnings: Vec::new(),
         blocks: Some(outcome.blocks),
-    }))
+    }
 }
 
 /// Detected languages in first-appearance order — what the metrics record and
@@ -445,7 +482,7 @@ fn parse_whisper_json(raw: &str) -> Result<Vec<SttSegment>, String> {
         .collect())
 }
 
-fn last_lines(text: &str, count: usize) -> String {
+pub(crate) fn last_lines(text: &str, count: usize) -> String {
     let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
     lines[lines.len().saturating_sub(count)..].join(" | ")
 }

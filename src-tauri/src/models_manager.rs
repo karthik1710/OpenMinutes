@@ -226,6 +226,38 @@ pub fn catalog() -> &'static [CatalogEntry] {
             approx_size_mb: 488,
             notes: "Required. Multilingual speech-to-text, including Tamil and code-switched speech.",
         },
+        // The two Omnilingual entries are optional: never in `required_ids`,
+        // installed only when the user clicks Install. Code-switched mode
+        // uses them once both are present (`pipeline::omni`), and runs on
+        // whisper-small alone otherwise. Both run on the sherpa-onnx runtime
+        // already shipped. Sizes are the downloads (checked 2026-12-20);
+        // unpacked they are ~350 MB and ~985 MB.
+        CatalogEntry {
+            id: "stt-omni-300m",
+            kind: ModelKind::Stt,
+            label: "Omnilingual ASR 300M (Tamil/English router)",
+            subdir: "stt",
+            url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-int8-2025-11-12.tar.bz2",
+            download_name: "sherpa-onnx-omnilingual-asr-300M-ctc-int8.tar.bz2",
+            archive: Some(Archive::Tar),
+            expect_relative: "sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-int8-2025-11-12/model.int8.onnx",
+            // 292,571,207 bytes.
+            approx_size_mb: 280,
+            notes: "Optional. Meta's Omnilingual ASR (Apache-2.0). Decides which parts of a mixed Tamil–English meeting are Tamil. Code-switched mode uses it automatically once both Omnilingual models are installed.",
+        },
+        CatalogEntry {
+            id: "stt-omni-1b",
+            kind: ModelKind::Stt,
+            label: "Omnilingual ASR 1B (Tamil)",
+            subdir: "stt",
+            url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-omnilingual-asr-1600-languages-1B-ctc-int8-2025-11-12.tar.bz2",
+            download_name: "sherpa-onnx-omnilingual-asr-1B-ctc-int8.tar.bz2",
+            archive: Some(Archive::Tar),
+            expect_relative: "sherpa-onnx-omnilingual-asr-1600-languages-1B-ctc-int8-2025-11-12/model.int8.onnx",
+            // 786,404,815 bytes.
+            approx_size_mb: 750,
+            notes: "Optional. Meta's Omnilingual ASR (Apache-2.0). Transcribes the Tamil parts of Tamil and mixed Tamil–English meetings, far more accurately than Whisper small. Code-switched mode uses it automatically once both Omnilingual models are installed.",
+        },
         CatalogEntry {
             id: "qwen3-8b-q4",
             kind: ModelKind::Llm,
@@ -1124,8 +1156,7 @@ fn move_file(from: &Path, to: &Path) -> Result<(), String> {
 
 /// Removes an installed model. Refuses to remove anything in the required
 /// set, so a user cannot leave the app unable to process a meeting by
-/// accident. Every catalog entry is currently required; this stays general so
-/// an optional entry added later is removable without touching it.
+/// accident. Only the optional entries (the Omnilingual models) can go.
 pub fn remove(models_dir: &Path, id: &str) -> Result<(), String> {
     let entry = entry(id).ok_or_else(|| format!("unknown model id: {id}"))?;
     if required_ids().contains(&entry.id) {
@@ -1134,7 +1165,7 @@ pub fn remove(models_dir: &Path, id: &str) -> Result<(), String> {
             entry.label
         ));
     }
-    let path = entry.path_in(models_dir);
+    let path = removal_target(entry, models_dir);
     if path.is_dir() {
         std::fs::remove_dir_all(&path).map_err(|e| e.to_string())?;
     } else if path.exists() {
@@ -1144,6 +1175,20 @@ pub fn remove(models_dir: &Path, id: &str) -> Result<(), String> {
     manifest.entries.remove(entry.id);
     save_manifest(models_dir, &manifest)?;
     Ok(())
+}
+
+/// What [`remove`] deletes: an archive that unpacks into a folder of its own
+/// (`stt/sherpa-onnx-omnilingual-…/model.int8.onnx`) goes as that whole
+/// folder. Deleting only the primary file would strand the rest — `tokens.txt`,
+/// the licence, the test clips — in a folder [`find_retired`] treats as the
+/// catalog's and so never offers to clean up.
+fn removal_target(entry: &CatalogEntry, models_dir: &Path) -> PathBuf {
+    match entry.expect_relative.split_once('/') {
+        Some((top, _)) if entry.archive.is_some() && entry.kind != ModelKind::Runtime => {
+            entry.dir_in(models_dir).join(top)
+        }
+        _ => entry.path_in(models_dir),
+    }
 }
 
 // ---------------------------------------------------------- retired models
@@ -2149,10 +2194,91 @@ mod tests {
     }
 
     #[test]
-    fn the_catalog_holds_exactly_one_llm_and_one_stt_model() {
+    fn the_catalog_holds_exactly_one_llm_and_one_required_stt_model() {
         let count = |kind| catalog().iter().filter(|e| e.kind == kind).count();
         assert_eq!(count(ModelKind::Llm), 1);
-        assert_eq!(count(ModelKind::Stt), 1);
+        // The Omnilingual pair is Stt too, but optional: the one model every
+        // machine needs is still whisper-small.
+        let required_stt: Vec<&str> = required_ids()
+            .into_iter()
+            .filter(|id| entry(id).unwrap().kind == ModelKind::Stt)
+            .collect();
+        assert_eq!(required_stt, vec![system::STT_MODEL_ID]);
+    }
+
+    const OMNI_IDS: [&str; 2] = ["stt-omni-300m", "stt-omni-1b"];
+
+    #[test]
+    fn the_omnilingual_models_are_optional_and_never_part_of_setup() {
+        let dir = std::env::temp_dir().join("openminutes-omni-optional");
+        let _ = std::fs::remove_dir_all(&dir);
+        for id in OMNI_IDS {
+            let e = entry(id).unwrap_or_else(|| panic!("{id} missing from catalog"));
+            assert_eq!(e.kind, ModelKind::Stt);
+            assert_eq!(e.subdir, "stt");
+            assert!(e.archive.is_some());
+            assert!(!required_ids().contains(&id), "{id} must stay optional");
+            assert!(!missing_required_ids(&dir).contains(&id));
+        }
+        // Neither changes which model the pipeline calls the STT model.
+        assert!(!OMNI_IDS.contains(&system::STT_MODEL_ID));
+    }
+
+    #[test]
+    fn installed_omnilingual_folders_are_not_offered_as_retired() {
+        let root = TestRoot::new();
+        let models = root.models();
+        for id in OMNI_IDS {
+            let e = entry(id).unwrap();
+            root.write(&format!("models/stt/{}", e.expect_relative), b"weights");
+            let top = e.expect_relative.split('/').next().unwrap();
+            root.write(&format!("models/stt/{top}/tokens.txt"), b"tokens");
+        }
+        root.write("models/stt/ggml-small.bin", b"whisper");
+        assert!(find_retired(&models).is_empty(), "{:?}", find_retired(&models));
+        for id in OMNI_IDS {
+            let top = entry(id).unwrap().expect_relative.split('/').next().unwrap();
+            assert!(confined_target(&models, &format!("stt/{top}")).is_err());
+        }
+    }
+
+    #[test]
+    fn removing_an_omnilingual_model_takes_its_whole_folder_and_nothing_else() {
+        let root = TestRoot::new();
+        let models = root.models();
+        let small = root.write("models/stt/ggml-small.bin", b"whisper");
+        let mut folders = Vec::new();
+        for id in OMNI_IDS {
+            let e = entry(id).unwrap();
+            let model = root.write(&format!("models/stt/{}", e.expect_relative), b"weights");
+            let folder = model.parent().unwrap().to_path_buf();
+            root.write(
+                &format!("models/stt/{}/tokens.txt", folder.file_name().unwrap().to_string_lossy()),
+                b"tokens",
+            );
+            assert!(e.is_installed(&models));
+            folders.push(folder);
+        }
+
+        remove(&models, "stt-omni-1b").unwrap();
+        assert!(!folders[1].exists(), "the 1B folder was left behind");
+        assert!(!entry("stt-omni-1b").unwrap().is_installed(&models));
+        // The router and the required whisper model are untouched.
+        assert!(folders[0].join("model.int8.onnx").exists());
+        assert!(small.exists());
+        assert!(find_retired(&models).is_empty());
+    }
+
+    #[test]
+    fn an_omnilingual_model_verifies_like_any_other() {
+        let root = TestRoot::new();
+        let models = root.models();
+        let e = entry("stt-omni-300m").unwrap();
+        let model = root.write(&format!("models/stt/{}", e.expect_relative), b"weights");
+        let report = verify(&models, e.id).unwrap();
+        assert!(report.ok, "{}", report.message);
+        assert_eq!(report.sha256, Some(sha256_file(&model).unwrap()));
+        assert!(!verify(&models, "stt-omni-1b").unwrap().ok);
     }
 
     #[test]

@@ -36,7 +36,20 @@ const POLL_INTERVAL: Duration = Duration::from_millis(250);
 /// stdout and stderr are drained on their own threads: a long meeting makes
 /// sherpa-onnx print thousands of segment lines, and leaving those in a pipe
 /// while polling would deadlock as soon as the buffer filled.
-pub fn run_measured(mut command: Command) -> Result<Measured, String> {
+pub fn run_measured(command: Command) -> Result<Measured, String> {
+    run_measured_within(command, None)
+}
+
+/// [`run_measured`], but the process is killed once it has run for `timeout`
+/// and the run is reported as an error.
+///
+/// For tools that can run away rather than fail: a model fed more audio than
+/// it was sized for can grind on for hours instead of exiting, and a stage
+/// that never returns would hold the whole meeting hostage with it.
+pub fn run_measured_within(
+    mut command: Command,
+    timeout: Option<Duration>,
+) -> Result<Measured, String> {
     system::hide_console(&mut command);
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
 
@@ -55,6 +68,17 @@ pub fn run_measured(mut command: Command) -> Result<Measured, String> {
     let status = loop {
         match child.try_wait().map_err(|e| e.to_string())? {
             Some(status) => break status,
+            None if timeout.is_some_and(|limit| started.elapsed() > limit) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                // The readers are left to finish on their own rather than
+                // joined: a grandchild still holding a pipe open would
+                // otherwise turn the timeout back into a hang.
+                return Err(format!(
+                    "{program} did not finish within {}s and was stopped",
+                    timeout.unwrap_or_default().as_secs()
+                ));
+            }
             None => {
                 peak_ram_mb = max_option(peak_ram_mb, system::peak_working_set_mb(&child));
                 std::thread::sleep(POLL_INTERVAL);
@@ -130,6 +154,22 @@ mod tests {
     fn reports_a_missing_binary_clearly() {
         let err = run_measured(Command::new("openminutes-no-such-binary")).unwrap_err();
         assert!(err.contains("failed to launch"));
+    }
+
+    #[test]
+    fn a_process_that_outlives_its_timeout_is_stopped_and_reported() {
+        // Launched directly, not through a shell, so the process killed is the
+        // one that is running.
+        let mut command = Command::new(if cfg!(windows) { "powershell" } else { "sleep" });
+        if cfg!(windows) {
+            command.args(["-NoProfile", "-NonInteractive", "-Command", "Start-Sleep -Seconds 10"]);
+        } else {
+            command.arg("10");
+        }
+        let started = Instant::now();
+        let err = run_measured_within(command, Some(Duration::from_millis(500))).unwrap_err();
+        assert!(err.contains("did not finish"), "{err}");
+        assert!(started.elapsed() < Duration::from_secs(8), "the process was not stopped");
     }
 
     #[test]
