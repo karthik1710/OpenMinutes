@@ -556,9 +556,9 @@ pub fn load_manifest(models_dir: &Path) -> Manifest {
 /// Writes the manifest, first pointing every record's informational `file`
 /// path at the current models directory.
 ///
-/// Builds from before the project rename recorded paths under
-/// `%APPDATA%\com.echomind.app\…`, and nothing rewrote them, so anyone reading
-/// the manifest to debug an install was sent to the wrong folder. Only `file`
+/// A record keeps the path its file was installed to, so after the data folder
+/// moves, anyone reading the manifest to debug an install is sent to the wrong
+/// one. Only `file`
 /// changes, and only when it lies outside `models_dir`: lookups go by id and
 /// SHA-256, so verification behaves exactly as before.
 fn save_manifest(models_dir: &Path, manifest: &Manifest) -> Result<(), String> {
@@ -581,7 +581,7 @@ fn refresh_recorded_paths(models_dir: &Path, manifest: &mut Manifest) {
 }
 
 /// The part of a recorded path below a models directory — `llm/x.gguf` out of
-/// `…\com.echomind.app\models\llm\x.gguf` — found by stripping `models_dir`
+/// `…\moved-from\models\llm\x.gguf` — found by stripping `models_dir`
 /// itself or, failing that, everything up to the last component named like
 /// `models_dir`'s own folder. `None` unless what is left is one or more plain
 /// names, so a `..` or a rooted tail can never come out of it.
@@ -1567,8 +1567,8 @@ fn confined_target(models_dir: &Path, key: &str) -> Result<PathBuf, String> {
 ///
 /// Only something [`find_retired`] currently lists can be removed, and the
 /// path is rebuilt from the models directory — never taken from a manifest
-/// record, whose `file` may still point at the pre-rename
-/// `com.echomind.app` folder. Any manifest record that described it is
+/// record, whose `file` may still point at a folder the
+/// data has since moved from. Any manifest record that described it is
 /// dropped. Callers must refuse while an install is running.
 pub fn remove_retired(models_dir: &Path, key: &str) -> Result<RetiredModel, String> {
     remove_retired_at(Roots::with_bundled(models_dir), key)
@@ -2219,7 +2219,7 @@ mod tests {
     }
 
     /// `<tmp>/<unique>/models`, so the folder is named like the real one and
-    /// a stale `…\com.echomind.app\models\…` path resolves against it.
+    /// a stale `…\moved-from\models\…` path resolves against it.
     struct TestRoot(PathBuf);
 
     impl TestRoot {
@@ -2246,7 +2246,7 @@ mod tests {
             path
         }
 
-        /// A record as a pre-rename build wrote it.
+        /// A record written before the data folder moved.
         fn record(&self, manifest: &mut Manifest, id: &str, file: &str) {
             manifest.entries.insert(id.to_string(), InstalledRecord {
                 file: file.to_string(),
@@ -3092,7 +3092,7 @@ mod tests {
         let _ = std::fs::remove_dir(&link);
     }
 
-    const STALE: &str = r"C:\Users\someone\AppData\Roaming\com.echomind.app\models";
+    const STALE: &str = r"C:\Users\someone\AppData\Roaming\moved-from\models";
 
     /// The upgraded dev machine from roadmap risk 17, in miniature.
     fn upgraded_machine() -> TestRoot {
@@ -3155,7 +3155,7 @@ mod tests {
         // The record points outside the models folder and nothing is on disk
         // inside it: there is nothing to report and nothing to delete.
         let root = TestRoot::new();
-        let outside = root.write("com.echomind.app/models/llm/Qwen3-4B-Q4_K_M.gguf", b"elsewhere");
+        let outside = root.write("moved-from/models/llm/Qwen3-4B-Q4_K_M.gguf", b"elsewhere");
         let mut manifest = Manifest::default();
         root.record(&mut manifest, "qwen3-4b-q4", &outside.to_string_lossy());
         save_manifest(&root.models(), &manifest).unwrap();
