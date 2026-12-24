@@ -246,6 +246,30 @@ Every sentence landed in a block of its own language. The cost is whisper's: eac
 
 Baseline with per-utterance routing (`bench-runs/20261223-014826-baseline`): **PASS**. Council 17.0% WER (S/D/I 30/5/23; 21 pieces → 6 Latin blocks), TED 3.9% (21/9/47; 102 pieces → 32 Latin + 1 other), level with per-block routing (16.1% / 3.8%). Timings from this run are not comparable: the machine was under memory pressure from other applications (preprocess 113.3 s on TED against 41.6 s in the clean comparison run; STT 764.1 s).
 
+### Edge silence for Omnilingual (2026-12-24)
+
+**First real, continuous Tamil speech through the pipeline:** 3 minutes (15:00-18:00) of a Tamil YouTube series recap, one fast narrator with English words mixed in and almost no pauses (VAD: 99.7% speech). It is not a meeting and has no reference transcript, so there is no CER here. The tables count characters returned, and malformed spots: a Tamil vowel sign or virama with no letter to attach to, which correct Tamil never has. i7-1260P, 8 threads for the direct runs.
+
+The shipped routing sent every block to the 1B correctly, but parts came back scrambled with most of the speech missing. The cause is a block that starts or stops mid-speech, which is where any cut through unbroken speech lands. Silence around the *same samples* fixes it:
+
+| block (Omnilingual 1B) | no silence: characters / malformed | 0.3 s at each end | 1 s at each end |
+|---|---|---|---|
+| 28 s | 158 / 11 | **628 / 3** | not run |
+| 16 s | 278 / 5 | **335 / 0** | 333 / 1 |
+| 6.7 s | 72 / 4 | **159 / 0** | not run |
+
+Ruled out on the way: the audio front end (raw audio scrambled too), level (-10 dB changed nothing), and several files per process (same output alone or batched). Block length looked like the cause at first, and a 10 s cap did help, but short blocks still failed at some cuts, so the cap was dropped. The 300M router read the failing 6.7 s piece correctly without silence.
+
+`omni.rs` now writes 0.3 s of silence at both ends of every file Omnilingual reads (`EDGE_SILENCE_MS`) and takes it off the timestamps again. The 3-minute clip through the whole pipeline:
+
+| version | blocks | characters | malformed | STT wall |
+|---|---|---|---|---|
+| before | 9 | 3,642 | 33 | 124.5 s |
+| 10 s cap, no silence (dropped) | 26 | 3,950 | 25 | 135.9 s |
+| **edge silence** | 9 | **4,089** | **10** | 151.5 s |
+
+FLEURS clips did not show this because each one is a whole sentence with silence around it. English words come back in Tamil script throughout (மெசேஜ், டின்னர், ஆஃபீஸ்).
+
 ### Code-switching, English/Tamil
 
 **`--language auto` does not solve this.** whisper.cpp's `auto` detects a language *once*, from the opening window, and applies it to the whole file. In a Tanglish meeting that locks the decoder to whichever language came first and degrades the other for the rest: Tamil comes back romanized or dropped when locked to `en`; English garbled or transliterated when locked to `ta`. The setting looked like it handled code-switching. It did not.

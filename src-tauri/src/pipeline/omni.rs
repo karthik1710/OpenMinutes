@@ -51,7 +51,9 @@ use std::time::{Duration, Instant};
 
 // ------------------------------------------------------------- block layout
 
-/// No routed block, padding included, is longer than this.
+/// No routed block, padding included, is longer than this. The files
+/// Omnilingual reads add [`EDGE_SILENCE_MS`] at each end on top; with the
+/// 25 s target and 2 s padding cap that still stays under 30 s.
 ///
 /// Omnilingual's memory grows faster than its input: measured with the 1B
 /// model, 30 s of audio peaks at 1.9 GB, 60 s at 4.2 GB, and a single
@@ -452,6 +454,36 @@ impl Drop for BlockFiles {
     }
 }
 
+/// Silence written at both ends of every block file.
+///
+/// Omnilingual 1B can fail on audio that starts or stops mid-speech, which is
+/// where a cut through someone talking without a pause lands. On fast Tamil
+/// narration one 28 s block came back as 158 scrambled characters; with this
+/// silence around the same samples it came back as 628 readable ones, and a
+/// 6.7 s piece went from 72 to 159 (docs/benchmarks.md, "Edge silence").
+/// 300 ms did as well as a second.
+const EDGE_SILENCE_MS: i64 = 300;
+
+/// One span of the recording as a WAV with [`EDGE_SILENCE_MS`] at each end.
+fn encode_with_edges(samples: &[f32], sample_rate: u32, span: &Block) -> Result<Vec<u8>, String> {
+    let at = |ms: i64| ((ms.max(0) * sample_rate as i64) / 1000) as usize;
+    let start = at(span.start_ms).min(samples.len());
+    let end = at(span.end_ms).clamp(start, samples.len());
+    let edge = at(EDGE_SILENCE_MS);
+    let mut padded = vec![0.0f32; edge + (end - start) + edge];
+    padded[edge..edge + (end - start)].copy_from_slice(&samples[start..end]);
+    preprocess::encode_mono_16k(&padded)
+}
+
+/// Undoes the leading [`EDGE_SILENCE_MS`], so times count from the block's own
+/// start again. A time inside the silence goes negative, and `place_words`
+/// clamps it to the block.
+fn remove_edge_offset(line: &mut OmniLine) {
+    for time in &mut line.timestamps {
+        *time -= EDGE_SILENCE_MS as f64 / 1000.0;
+    }
+}
+
 /// Cuts each span out of the recording into `folder`, in order.
 fn write_block_files(
     folder: &BlockFiles,
@@ -463,10 +495,10 @@ fn write_block_files(
         .iter()
         .enumerate()
         .map(|(index, span)| {
-            let wav = codeswitch::encode_block(samples, sample_rate, span)?;
+            let wav = encode_with_edges(samples, sample_rate, span)?;
             Ok(BlockFile {
                 path: folder.write(index, &wav)?,
-                duration_ms: span.duration_ms(),
+                duration_ms: span.duration_ms() + 2 * EDGE_SILENCE_MS,
             })
         })
         .collect()
@@ -529,7 +561,9 @@ impl Recognizer<'_> {
                     stt::last_lines(&measured.stderr, 4)
                 ));
             }
-            results.extend(parse_output(&measured.stdout, chunk.len())?);
+            let mut lines = parse_output(&measured.stdout, chunk.len())?;
+            lines.iter_mut().for_each(remove_edge_offset);
+            results.extend(lines);
             peak_ram_mb = peak_ram_mb.max(measured.metrics.peak_ram_mb);
         }
         Ok((results, peak_ram_mb))
@@ -1039,6 +1073,34 @@ mod tests {
         let spelled: Vec<&str> = words.iter().map(|w| w.text.as_str()).collect();
         assert_eq!(spelled, vec!["ab", "cd"]);
         assert_eq!(words[1].start_ms, 500);
+    }
+
+    // ------------------------------------------------------------ edge silence
+
+    #[test]
+    fn a_block_file_holds_its_samples_between_two_stretches_of_silence() {
+        let samples = vec![0.5f32; 16_000 * 3];
+        let wav = encode_with_edges(&samples, 16_000, &block(1_000, 2_000)).unwrap();
+        let read: Vec<i16> = hound::WavReader::new(std::io::Cursor::new(wav))
+            .unwrap()
+            .into_samples::<i16>()
+            .map(Result::unwrap)
+            .collect();
+        let edge = (EDGE_SILENCE_MS * 16) as usize;
+        assert_eq!(read.len(), 16_000 + 2 * edge);
+        assert!(read[..edge].iter().chain(&read[edge + 16_000..]).all(|&s| s == 0));
+        assert!(read[edge..edge + 16_000].iter().all(|&s| s != 0));
+    }
+
+    #[test]
+    fn edge_silence_does_not_shift_words_on_the_recording() {
+        // Heard 0.3 s late because of the silence in front, one of them
+        // reported inside the silence itself.
+        let mut line = line_from(&[("நான்", 0.2), ("வரேன்", 1.3)], 0.05);
+        remove_edge_offset(&mut line);
+        let words = &build_segments(&line, &block(10_000, 20_000), "ta")[0].words;
+        assert_eq!(words[0].start_ms, 10_000);
+        assert_eq!(words[1].start_ms, 11_000);
     }
 
     // ------------------------------------------------------- process plumbing
