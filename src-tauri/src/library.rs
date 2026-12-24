@@ -27,6 +27,9 @@ pub struct MeetingSummary {
     /// `None` for "Not sure" or a meeting never processed with one. The UI
     /// pre-selects it so a re-run does not silently drop it.
     pub expected_speakers: Option<u32>,
+    /// The "what language was spoken?" answer processing was last started
+    /// with — `None` for the default in Settings.
+    pub stt_language: Option<String>,
 }
 
 #[tauri::command]
@@ -50,13 +53,14 @@ pub fn get_meeting(app: AppHandle, meeting_id: String) -> Result<MeetingSummary,
     let data_dir = app_data_dir(&app)?;
     let meta = storage::read_metadata(&data_dir, &meeting_id)?;
     let wav = storage::meeting_dir(&data_dir, &meeting_id)?.join("original.wav");
+    let options = storage::read_processing_options(&data_dir, &meeting_id);
     Ok(MeetingSummary {
         meta,
         audio_path: wav
             .exists()
             .then(|| wav.to_string_lossy().to_string()),
-        expected_speakers: storage::read_processing_options(&data_dir, &meeting_id)
-            .expected_speakers,
+        expected_speakers: options.expected_speakers,
+        stt_language: options.stt_language,
     })
 }
 

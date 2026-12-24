@@ -4,7 +4,8 @@ import { timecode } from "../../services/format";
 import { useRecorder } from "../../hooks/useRecorder";
 import { useProcessingStatus } from "../../hooks/useProcessingStatus";
 import { Card, LevelMeter, Notice, Spinner, StageChecklist } from "../../components/ui";
-import type { ModelStatus } from "../../types";
+import type { MeetingLanguage, ModelStatus } from "../../types";
+import { LanguageField } from "./LanguageField";
 import { SpeakerCountField } from "./SpeakerCountField";
 
 interface Props {
@@ -43,6 +44,10 @@ export function RecordingPanel({
   // after the field has been reset for the next meeting.
   const [speakers, setSpeakers] = useState<number | null>(null);
   const [activeSpeakers, setActiveSpeakers] = useState<number | null>(null);
+  // Kept from one meeting to the next, unlike the headcount: a team's meetings
+  // tend to share a language.
+  const [language, setLanguage] = useState<MeetingLanguage | null>(null);
+  const [activeLanguage, setActiveLanguage] = useState<MeetingLanguage | null>(null);
   const [recordingId, setRecordingId] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [runToken, setRunToken] = useState(0);
@@ -102,10 +107,11 @@ export function RecordingPanel({
         return;
       }
       await api.finalizeRecording(id, deviceName, summary.sample_rate, summary.channels);
-      await api.startProcessing(id, speakers);
+      await api.startProcessing(id, speakers, language);
       setRecordingId(null);
       setActiveId(id);
       setActiveSpeakers(speakers);
+      setActiveLanguage(language);
       // A headcount belongs to one meeting; carrying it into the next would
       // force the wrong number of speakers onto a meeting nobody set it for.
       setSpeakers(null);
@@ -119,7 +125,7 @@ export function RecordingPanel({
     if (!activeId) return;
     setProcessError(null);
     try {
-      await api.startProcessing(activeId, activeSpeakers);
+      await api.startProcessing(activeId, activeSpeakers, activeLanguage);
       setRunToken((n) => n + 1);
     } catch (err) {
       setProcessError(api.errorMessage(err));
@@ -194,12 +200,15 @@ export function RecordingPanel({
             once everyone has arrived, and it is not used until Stop. */}
         {/* Keyed on the run so the field remounts at Stop — back to "Not
             sure" rather than a stale "5 or more" for the next meeting. */}
-        <SpeakerCountField
-          key={runToken}
-          value={speakers}
-          onChange={setSpeakers}
-          disabled={busy}
-        />
+        <div className="field-row">
+          <LanguageField value={language} onChange={setLanguage} disabled={busy} />
+          <SpeakerCountField
+            key={runToken}
+            value={speakers}
+            onChange={setSpeakers}
+            disabled={busy}
+          />
+        </div>
 
         <div className="recording-status">
           {recording ? (

@@ -270,6 +270,23 @@ Ruled out on the way: the audio front end (raw audio scrambled too), level (-10 
 
 FLEURS clips did not show this because each one is a whole sentence with silence around it. English words come back in Tamil script throughout (மெசேஜ், டின்னர், ஆஃபீஸ்).
 
+### English-only meetings: Parakeet against whisper-small (2026-12-24)
+
+The two baseline clips, cut at their VAD segments into blocks of up to 25 s with 0.3 s of silence at each end, one `sherpa-onnx-offline.exe` process per clip, 8 threads, i7-1260P. The int8 exports from sherpa-onnx's releases. The council captions are not verbatim, so its WER is an upper bound for every model.
+
+| model | council WER | TED WER | TED RTF |
+|---|---|---|---|
+| whisper-small (routed baseline, 2026-12-23) | 17.0% | 3.9% | - |
+| Parakeet TDT 110M | 15.2% | 4.3% | 0.038 |
+| Parakeet TDT 0.6B redux | 16.1% | 3.8% | 0.154 |
+| Parakeet TDT 0.6B ultra | 16.4% | 3.3% | 0.150 |
+| Parakeet TDT 0.6B v2 | 13.7% | 2.7% | 0.174 |
+| **Parakeet Unified 0.6B (shipped, `stt-parakeet-en`)** | **13.2%** | **2.5%** | 0.112 |
+
+- whisper-small alone has scored 2.7% on the TED clip, so on clean speech the gain is speed (its best TED run took 547 s; Unified took 79 s). Unified and v2 are too close to separate on two clips; Unified was also faster, but a large download was running during part of this test.
+- The 110M misheard the council opening ("Get an alien where turmoil"), so its speed was not worth it.
+- **Not measured:** Indian-accented English, a real room on a laptop mic, or any meeting with several people talking over each other.
+
 ### Code-switching, English/Tamil
 
 **`--language auto` does not solve this.** whisper.cpp's `auto` detects a language *once*, from the opening window, and applies it to the whole file. In a Tanglish meeting that locks the decoder to whichever language came first and degrades the other for the rest: Tamil comes back romanized or dropped when locked to `en`; English garbled or transliterated when locked to `ta`. The setting looked like it handled code-switching. It did not.
@@ -364,6 +381,8 @@ One model, on every machine (`system::LLM_MODEL_ID`):
 |---|---|---|
 | `qwen3-8b-q4` | Qwen3 8B Q4_K_M | ~4.8 GB of weights (5,027,783,488 bytes). 8,192-token context, q8_0 KV cache. Estimated ~6 GB of process RAM; advisory budget 7,000 MB. |
 
+A meeting marked English uses the optional `gemma4-e2b-qat-q4` instead, once it is installed ([below](#english-minutes-gemma-4-e2b-against-qwen3-8b-2026-12-24)).
+
 The former 4B/8B split by memory tier is gone, and Gemma3-4B survives only as a bench-only `compare` candidate (see [Comparing candidates](#comparing-candidates-setup-and-compare)). The minimum machine is now 16 GB and every machine runs the 8B. That choice rests on the 8B being the best-quality model that *should* fit 16 GB. Fit has since been shown on one machine (below). Acceptable minutes on this project's audio, and acceptable speed on a low-power CPU, have not.
 
 **Measured: q8_0 KV cache.** llama-server now runs with `--flash-attn on --cache-type-k q8_0 --cache-type-v q8_0` (spellings verified against the pinned b10717 binary's `--help`). On Qwen3-**4B** Q4_K_M at 8,192 context, working set dropped from **3,604 MB (f16 KV) to 3,064 MB (q8_0 KV), ~540 MB less**. The 4B and 8B share a KV-cache shape (the code comment in `pipeline/llm/server.rs` calls it "a same-shape Qwen3 model"), so a similar saving is expected on the 8B — expected, not measured. The RAM estimate's KV coefficient in `CatalogEntry::estimated_llm_ram_mb` was lowered from 0.15 to 0.08 MB/token to match. **Unmeasured:** whether q8_0 KV changes minutes quality at all — compare `mom.json` from the same transcript with and without it.
@@ -374,6 +393,25 @@ The former 4B/8B split by memory tier is gone, and Gemma3-4B survives only as a 
 - **Speed: the open risk.** Through llama-server, 8–11 tok/s prompt and 2.5–3.1 tok/s generation, about half a 4B's speed, with the CPU as the limit. **Generation time for a 60-minute meeting** is unmeasured; the rates imply it is far outside the 5–10 minute target on this CPU. Nothing has been measured on a faster machine.
 - **Quality: unmeasured.** No minutes from the 8B, or from any alternative, have been scored on a real multi-speaker meeting transcript. The owner's 8B-against-4B decision for low-power CPUs needs that comparison ([roadmap.md](roadmap.md) backlog).
 - **Still to check:** whether the rest of the machine stays usable while the 8B runs with available RAM at a few hundred MB, and how the threshold behaves on machines other than this one.
+
+#### English minutes: Gemma 4 E2B against Qwen3-8B (2026-12-24)
+
+Two scripted meetings (about 2 minutes, 23 and 28 turns) with known answers, and the council clip's transcript, through `bench_cli llm`. One run each at temperature 0.2, scored by hand, on an i7-1260P that Windows was holding at roughly half its base clock, so the times compare with each other and with nothing else here.
+
+| model | meeting | time | result |
+|---|---|---|---|
+| **Gemma 4 E2B QAT Q4_0 (shipped, `gemma4-e2b-qat-q4`)** | scripted 1 | 303.5 s | 2 of 3 decisions (dark mode missed), 3 of 3 tasks with owners and deadlines |
+| Qwen3-8B Q4_K_M | scripted 1 | 440.5 s | 1 of 3 decisions, 2 of 3 tasks; 492.3 s and the same misses without the reply schema |
+| Gemma 4 E2B QAT Q4_0 | council | 188 s | lists two jobs the speaker said were already done as open tasks |
+| Qwen3-8B Q4_K_M | council | 405.0 s | the same two false tasks |
+
+Peak working set was ~2.7 GB for Gemma and ~8.6 GB for the 8B (memory-mapped weights included).
+
+- **Rejected:** Qwen3.5 2B missed decisions and deadlines and broke the JSON. Qwen3.5 4B invented decisions and lost deadlines, but ran before the two fixes below. Gemma 4 E4B and Granite 4.0 H Tiny were not finished: the machine ran low on memory.
+- **Hidden reasoning.** Gemma 4 E2B reasoned for ~3,700 characters on the real extraction prompt despite `enable_thinking: false`, and ran out of reply before its JSON was complete. `--reasoning-budget 0` stops it; `--reasoning off` did not.
+- **Field order matters.** Replies are now held to a JSON schema. Sent with its keys sorted, it asked for `deadline` before `description`, and Gemma returned every deadline as null. In declared order they came back, hence serde_json's `preserve_order`.
+- **Known weakness of both models:** work reported as finished can be listed as an open task.
+- **Not measured:** a long meeting, or minutes from Gemma in Tamil.
 
 If the 8B is replaced, the replacement is a single model for everyone, not a return to tiers; re-evaluating other models is on the [roadmap.md](roadmap.md) backlog.
 

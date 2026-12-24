@@ -59,8 +59,9 @@ MODES
       Time the shipped STT model per thread count / language mode.
   diarize <audio.wav> [--thresholds 0.5,0.7,0.8] [--threads 8]
       Sweep the diarization cluster threshold.
-  llm <transcript.json>
-      Generate minutes from a transcript with the shipped LLM.
+  llm <transcript.json> [--llm-file <model.gguf>] [--out <mom.json>]
+      Generate minutes from a transcript with the shipped LLM, or with any
+      GGUF file (no memory pre-flight then).
   full <audio.wav>
       Run the whole pipeline once and print per-stage timings.
 
@@ -164,6 +165,8 @@ fn run() -> Result<(), String> {
     let mut threads: Vec<usize> = Vec::new();
     let mut thresholds: Vec<f32> = Vec::new();
     let mut languages: Vec<String> = Vec::new();
+    let mut llm_file: Option<PathBuf> = None;
+    let mut out: Option<PathBuf> = None;
     while let Some(flag) = args.next() {
         let value = args.next().ok_or(format!("{flag} needs a value"))?;
         match flag.as_str() {
@@ -182,6 +185,8 @@ fn run() -> Result<(), String> {
                     .filter_map(|s| s.trim().parse().ok())
                     .collect()
             }
+            "--llm-file" => llm_file = Some(PathBuf::from(value)),
+            "--out" => out = Some(PathBuf::from(value)),
             other => return Err(format!("unknown option: {other}")),
         }
     }
@@ -202,7 +207,7 @@ fn run() -> Result<(), String> {
     match mode.as_str() {
         "stt" => bench_stt(&input, &threads, &languages, &host),
         "diarize" => bench_diarize(&input, &thresholds, &threads, &host),
-        "llm" => bench_llm(&input, &host),
+        "llm" => bench_llm(&input, llm_file.as_deref(), out.as_deref(), &host),
         "full" => bench_full(&input, &host),
         other => Err(format!("unknown mode: {other}\n{USAGE}")),
     }
@@ -430,7 +435,12 @@ fn bench_diarize(
 
 // ------------------------------------------------------------- Phase 6: LLM
 
-fn bench_llm(transcript_path: &Path, host: &HostInfo) -> Result<(), String> {
+fn bench_llm(
+    transcript_path: &Path,
+    llm_file: Option<&Path>,
+    out: Option<&Path>,
+    host: &HostInfo,
+) -> Result<(), String> {
     let raw = std::fs::read_to_string(transcript_path)
         .map_err(|e| format!("could not read {}: {e}", transcript_path.display()))?;
     let transcript: Transcript = serde_json::from_str(&raw)
@@ -448,12 +458,27 @@ fn bench_llm(transcript_path: &Path, host: &HostInfo) -> Result<(), String> {
     println!("|---|---|---|---|---|---|---|---|---|---|");
 
     let settings = Settings::default();
-    let model = settings.effective_llm_model();
-    let paths = ModelPaths::from_data_dir(&data_dir, &settings)?;
+    let mut model = settings.effective_llm_model();
+    let mut paths = ModelPaths::from_data_dir(&data_dir, &settings)?;
 
     let started = Instant::now();
-    let provider = llm::LlamaCppProvider::start(&paths, &settings, host, &data_dir)
-        .map_err(|err| format!("{model} failed to start: {err}"))?;
+    let provider = match llm_file {
+        Some(file) => {
+            model = file.file_stem().unwrap_or_default().to_string_lossy().to_string();
+            paths.llm_model = file.to_path_buf();
+            llm::LlamaCppProvider::start_with_model(
+                &paths,
+                &model,
+                None,
+                settings.effective_llm_context(),
+                settings.effective_llm_threads(host),
+                host,
+                &data_dir,
+            )
+        }
+        None => llm::LlamaCppProvider::start(&paths, &settings, host, &data_dir),
+    }
+    .map_err(|err| format!("{model} failed to start: {err}"))?;
 
     let result = mom::generate(
         &provider,
@@ -482,11 +507,15 @@ fn bench_llm(transcript_path: &Path, host: &HostInfo) -> Result<(), String> {
                 minutes.open_questions.len(),
                 minutes.risks.len()
             );
-            let out = dir.join(format!("{model}-mom.json"));
-            let _ = std::fs::write(
+            let out = out
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|| dir.join(format!("{model}-mom.json")));
+            std::fs::write(
                 &out,
                 serde_json::to_string_pretty(&minutes).unwrap_or_default(),
-            );
+            )
+            .map_err(|e| format!("could not write {}: {e}", out.display()))?;
+            println!("\nminutes: {}", out.display());
         }
         Err(err) => {
             println!(

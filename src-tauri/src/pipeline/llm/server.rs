@@ -85,6 +85,12 @@ impl LlamaServer {
             // Apply the model's own chat template, so instruct models are
             // prompted the way they were trained.
             .arg("--jinja")
+            // No hidden reasoning. The per-request `enable_thinking: false`
+            // is not enough: Gemma 4 E2B still reasoned for ~700 tokens on the
+            // real extraction prompt, which used up the reply before its JSON
+            // was finished (2026-12-24).
+            .arg("--reasoning-budget")
+            .arg("0")
             .stdin(Stdio::null())
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(log_err));

@@ -10,6 +10,7 @@ import type {
   HostReport,
   InstallProgress,
   MeetingClassification,
+  MeetingLanguage,
   MeetingMetadata,
   MeetingStatus,
   MeetingSummary,
@@ -69,11 +70,14 @@ export const finalizeRecording = (
     channels,
   });
 
-/** `expectedSpeakers` is required on purpose: `null` means "Not sure"
- * (automatic clustering) and is saved as such, so a caller that forgot to pass
- * the meeting's saved hint would silently clear it. */
-export const startProcessing = (meetingId: string, expectedSpeakers: number | null) =>
-  invoke<void>("start_processing", { meetingId, expectedSpeakers });
+/** `expectedSpeakers` and `sttLanguage` are required on purpose: `null` means
+ * "Not sure" and "the default in Settings", and is saved as such, so a caller
+ * that forgot to pass the meeting's saved choice would silently clear it. */
+export const startProcessing = (
+  meetingId: string,
+  expectedSpeakers: number | null,
+  sttLanguage: MeetingLanguage | null,
+) => invoke<void>("start_processing", { meetingId, expectedSpeakers, sttLanguage });
 
 export const regenerateMom = (meetingId: string) =>
   invoke<void>("regenerate_mom", { meetingId });

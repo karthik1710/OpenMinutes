@@ -286,7 +286,7 @@ fn extract_chunk(
     request: &MomRequest,
     chunk: &Chunk,
 ) -> Result<ChunkExtraction, String> {
-    let raw = llm.complete_json(EXTRACTION_SYSTEM, prompt, max_tokens)?;
+    let raw = llm.complete_json_as(EXTRACTION_SYSTEM, prompt, max_tokens, &extraction_schema())?;
     match parse_extraction(&raw) {
         Ok(extraction) => Ok(extraction),
         Err(first_error) => {
@@ -304,6 +304,68 @@ fn extract_chunk(
             })
         }
     }
+}
+
+/// The two reply shapes as JSON Schema, which llama.cpp enforces while it
+/// writes. Small models otherwise pick their own layout now and then.
+fn extraction_schema() -> serde_json::Value {
+    reply_schema(&[], &["notes"])
+}
+
+fn synthesis_schema() -> serde_json::Value {
+    reply_schema(
+        &[
+            ("summary", serde_json::json!({"type": "string"})),
+            ("participants", serde_json::json!({"type": "array", "items": {"type": "string"}})),
+        ],
+        &["detailedDiscussion"],
+    )
+}
+
+/// `first` fields, then the lists both replies share, then `last` plain lists.
+fn reply_schema(first: &[(&str, serde_json::Value)], last: &[&str]) -> serde_json::Value {
+    use serde_json::json;
+    let text = || json!({"type": "string"});
+    let nullable = |kind: &str| json!({"type": [kind, "null"]});
+    let list = |fields: &[(&str, serde_json::Value)]| {
+        let keys: Vec<&str> = fields.iter().map(|(key, _)| *key).collect();
+        let properties: serde_json::Map<String, serde_json::Value> =
+            fields.iter().map(|(key, value)| (key.to_string(), value.clone())).collect();
+        json!({"type": "array", "items": {
+            "type": "object", "properties": properties,
+            "required": keys, "additionalProperties": false
+        }})
+    };
+    let plain = list(&[("text", text()), ("timestamp", nullable("integer"))]);
+    let spoken = list(&[
+        ("text", text()),
+        ("timestamp", nullable("integer")),
+        ("speaker", nullable("string")),
+    ]);
+    let actions = list(&[
+        ("description", text()),
+        ("owner", nullable("string")),
+        ("deadline", nullable("string")),
+        ("timestamp", nullable("integer")),
+        ("confidence", json!({"enum": ["high", "medium", "low"]})),
+    ]);
+
+    let mut fields: Vec<(&str, serde_json::Value)> = first.to_vec();
+    fields.extend([
+        ("topics", plain.clone()),
+        ("decisions", spoken.clone()),
+        ("actionItems", actions),
+        ("openQuestions", spoken),
+        ("risks", plain.clone()),
+    ]);
+    fields.extend(last.iter().map(|key| (*key, plain.clone())));
+    let keys: Vec<&str> = fields.iter().map(|(key, _)| *key).collect();
+    let properties: serde_json::Map<String, serde_json::Value> =
+        fields.iter().map(|(key, value)| (key.to_string(), value.clone())).collect();
+    json!({
+        "type": "object", "properties": properties,
+        "required": keys, "additionalProperties": false
+    })
 }
 
 const EXTRACTION_SCHEMA_HINT: &str = r#"{
@@ -341,7 +403,7 @@ fn synthesize(
         ],
     );
 
-    let raw = llm.complete_json(SYNTHESIS_SYSTEM, &prompt, max_tokens)?;
+    let raw = llm.complete_json_as(SYNTHESIS_SYSTEM, &prompt, max_tokens, &synthesis_schema())?;
     match parse_mom(&raw) {
         Ok(mom) => Ok((mom, false)),
         Err(first_error) => {
@@ -714,6 +776,27 @@ mod tests {
             language: "English",
             data_dir: None,
             redaction: RedactionMode::Flag,
+        }
+    }
+
+    #[test]
+    fn the_reply_schema_asks_for_a_task_before_its_owner_and_deadline() {
+        let sent = extraction_schema()["properties"]["actionItems"].to_string();
+        let at = |key: &str| sent.find(&format!("\"{key}\":")).unwrap();
+        assert!(at("description") < at("owner"), "{sent}");
+        assert!(at("owner") < at("deadline"), "{sent}");
+        assert!(at("deadline") < at("confidence"), "{sent}");
+    }
+
+    #[test]
+    fn the_reply_schemas_cover_the_shapes_the_parser_reads() {
+        for (schema, hint) in [
+            (extraction_schema(), EXTRACTION_SCHEMA_HINT),
+            (synthesis_schema(), Mom::schema_hint()),
+        ] {
+            for key in schema["required"].as_array().unwrap() {
+                assert!(hint.contains(&format!("\"{}\"", key.as_str().unwrap())), "{key}");
+            }
         }
     }
 

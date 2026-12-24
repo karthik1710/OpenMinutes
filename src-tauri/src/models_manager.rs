@@ -258,6 +258,34 @@ pub fn catalog() -> &'static [CatalogEntry] {
             approx_size_mb: 750,
             notes: "Optional. Meta's Omnilingual ASR (Apache-2.0). Transcribes the Tamil parts of Tamil and mixed Tamil–English meetings, far more accurately than Whisper small. Code-switched mode uses it automatically once both Omnilingual models are installed.",
         },
+        // The two English entries are optional in the same way: used for
+        // meetings marked English once installed, never fetched by setup.
+        CatalogEntry {
+            id: "stt-parakeet-en",
+            kind: ModelKind::Stt,
+            label: "Parakeet Unified 0.6B (English)",
+            subdir: "stt",
+            url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming.tar.bz2",
+            download_name: "sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8.tar.bz2",
+            archive: Some(Archive::Tar),
+            expect_relative: "sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming/encoder.int8.onnx",
+            // 501,350,460 bytes; ~635 MB unpacked.
+            approx_size_mb: 478,
+            notes: "Optional. NVIDIA Parakeet (NVIDIA Open Model License). Transcribes meetings marked English several times faster than Whisper small. English only.",
+        },
+        CatalogEntry {
+            id: "gemma4-e2b-qat-q4",
+            kind: ModelKind::Llm,
+            label: "Gemma 4 E2B (QAT Q4_0, English minutes)",
+            subdir: "llm",
+            url: "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/main/gemma-4-E2B_q4_0-it.gguf",
+            download_name: "gemma-4-E2B_q4_0-it.gguf",
+            archive: None,
+            expect_relative: "gemma-4-E2B_q4_0-it.gguf",
+            // 3,349,516,256 bytes.
+            approx_size_mb: 3194,
+            notes: "Optional. Google Gemma 4 (Apache-2.0). Writes the minutes of meetings marked English faster and in less memory than Qwen3 8B.",
+        },
         CatalogEntry {
             id: "qwen3-8b-q4",
             kind: ModelKind::Llm,
@@ -2194,16 +2222,20 @@ mod tests {
     }
 
     #[test]
-    fn the_catalog_holds_exactly_one_llm_and_one_required_stt_model() {
-        let count = |kind| catalog().iter().filter(|e| e.kind == kind).count();
-        assert_eq!(count(ModelKind::Llm), 1);
-        // The Omnilingual pair is Stt too, but optional: the one model every
-        // machine needs is still whisper-small.
-        let required_stt: Vec<&str> = required_ids()
-            .into_iter()
-            .filter(|id| entry(id).unwrap().kind == ModelKind::Stt)
-            .collect();
-        assert_eq!(required_stt, vec![system::STT_MODEL_ID]);
+    fn setup_requires_exactly_one_llm_and_one_stt_model() {
+        // The language-specific models are optional extras: the ones every
+        // machine needs are still whisper-small and Qwen3 8B.
+        let required = |kind| -> Vec<&str> {
+            required_ids()
+                .into_iter()
+                .filter(|id| entry(id).unwrap().kind == kind)
+                .collect()
+        };
+        assert_eq!(required(ModelKind::Stt), vec![system::STT_MODEL_ID]);
+        assert_eq!(required(ModelKind::Llm), vec![system::LLM_MODEL_ID]);
+        for id in [system::ENGLISH_STT_MODEL_ID, system::ENGLISH_LLM_MODEL_ID] {
+            assert!(entry(id).unwrap().notes.starts_with("Optional."), "{id}");
+        }
     }
 
     const OMNI_IDS: [&str; 2] = ["stt-omni-300m", "stt-omni-1b"];

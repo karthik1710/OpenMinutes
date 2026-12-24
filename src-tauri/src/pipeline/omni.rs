@@ -528,8 +528,17 @@ struct BlockFile {
     duration_ms: i64,
 }
 
-/// One Omnilingual model on `sherpa-onnx-offline.exe`.
+/// What kind of model a [`Recognizer`] loads, which decides its arguments.
+#[derive(Clone, Copy)]
+enum Engine {
+    Omnilingual,
+    /// NVIDIA Parakeet TDT: English, cased and punctuated.
+    Parakeet,
+}
+
+/// One model on `sherpa-onnx-offline.exe`.
 struct Recognizer<'a> {
+    engine: Engine,
     exe: &'a Path,
     model_dir: &'a Path,
     threads: usize,
@@ -549,7 +558,21 @@ impl Recognizer<'_> {
             command
                 .arg(format!("--num-threads={}", self.threads.max(1)))
                 .arg(format!("--tokens={}", tokens_file(self.model_dir).display()))
-                .arg(format!("--omnilingual-asr-model={}", model_file(self.model_dir).display()));
+;
+            match self.engine {
+                Engine::Omnilingual => {
+                    command.arg(format!(
+                        "--omnilingual-asr-model={}",
+                        model_file(self.model_dir).display()
+                    ));
+                }
+                Engine::Parakeet => {
+                    for (flag, file) in PARAKEET_FILES {
+                        command.arg(format!("--{flag}={}", self.model_dir.join(file).display()));
+                    }
+                    command.arg("--model-type=nemo_transducer");
+                }
+            }
             for file in chunk {
                 command.arg(&file.path);
             }
@@ -568,6 +591,52 @@ impl Recognizer<'_> {
         }
         Ok((results, peak_ram_mb))
     }
+}
+
+/// Whether meetings marked English can run on Parakeet.
+pub fn english_is_available(paths: &ModelPaths) -> bool {
+    paths.sherpa_offline().exists()
+        && tokens_file(&paths.english_dir).exists()
+        && PARAKEET_FILES.iter().all(|(_, file)| paths.english_dir.join(file).exists())
+}
+
+/// Transcribes a meeting the organiser marked English: one model, no router.
+/// Same blocks, edge silence and timestamp handling as the routed path.
+pub fn transcribe_english(run: &BlockRun) -> Result<BlockOutcome, String> {
+    let (samples, _, _) = preprocess::read_mono_16k(run.wav_path)?;
+    let sample_rate = preprocess::TARGET_SAMPLE_RATE;
+    let total_ms = codeswitch::samples_to_ms(samples.len(), sample_rate);
+    let pieces = plan_route_pieces(run.speech, total_ms);
+    let routes = vec![Route::Latin; pieces.len()];
+    let (blocks, _) = group_routed_blocks(&pieces, &routes, total_ms, run.pad_ms);
+    if blocks.is_empty() {
+        return Err("there was no speech to transcribe".to_string());
+    }
+
+    let started = Instant::now();
+    let folder = BlockFiles::create(run.wav_path)?;
+    let files = write_block_files(&folder, &samples, sample_rate, &blocks)?;
+    let inputs: Vec<&BlockFile> = files.iter().collect();
+    let (lines, peak_ram_mb) = Recognizer {
+        engine: Engine::Parakeet,
+        exe: &run.paths.sherpa_offline(),
+        model_dir: &run.paths.english_dir,
+        threads: run.threads,
+    }
+    .run(&inputs)?;
+    let segments = lines
+        .iter()
+        .zip(&blocks)
+        .flat_map(|(line, block)| build_segments(line, block, "en"))
+        .collect();
+    Ok(BlockOutcome {
+        segments,
+        metrics: StageMetrics {
+            wall_ms: started.elapsed().as_millis() as u64,
+            peak_ram_mb,
+        },
+        blocks: blocks.len(),
+    })
 }
 
 /// Splits a file list (given as each path's length) into consecutive chunks
@@ -597,6 +666,12 @@ fn timeout_for(audio_ms: i64) -> Duration {
     let audio = Duration::from_millis(audio_ms.max(0) as u64);
     PROCESS_BASE_TIMEOUT + audio * TIMEOUT_PER_AUDIO_SECOND as u32
 }
+
+const PARAKEET_FILES: [(&str, &str); 3] = [
+    ("encoder", "encoder.int8.onnx"),
+    ("decoder", "decoder.int8.onnx"),
+    ("joiner", "joiner.int8.onnx"),
+];
 
 fn model_file(dir: &Path) -> PathBuf {
     dir.join("model.int8.onnx")
@@ -648,6 +723,7 @@ pub fn transcribe(run: &BlockRun) -> Result<Option<BlockOutcome>, String> {
     let mut peak_ram_mb: Option<u64> = None;
     let exe = run.paths.sherpa_offline();
     let router = Recognizer {
+        engine: Engine::Omnilingual,
         exe: &exe,
         model_dir: &run.paths.omni_router_dir,
         threads: run.threads,
