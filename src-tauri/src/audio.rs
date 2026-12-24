@@ -294,6 +294,20 @@ fn create_recording_writer(
     hound::WavWriter::new(BufWriter::new(file), spec).map_err(|e| e.to_string())
 }
 
+/// How often the WAV header is brought up to date during a recording.
+const HEADER_FLUSH_INTERVAL: Duration = Duration::from_secs(5);
+
+/// Writes the current length into the WAV header and flushes to the OS. Without
+/// this the header says "no audio" until `finalize`, so a crash mid-meeting
+/// would leave a recording that nothing can read.
+fn checkpoint_writer(writer: &Mutex<hound::WavWriter<BufWriter<File>>>) {
+    if let Ok(mut w) = writer.lock() {
+        if let Err(e) = w.flush() {
+            eprintln!("[audio] could not checkpoint the recording: {e}");
+        }
+    }
+}
+
 /// Runs entirely on its own thread for the lifetime of one recording.
 /// Sends `Ok((sample_rate, channels))` on `ready_tx` once the stream is
 /// live, then blocks until `stop_rx` fires, finalizes the WAV file, and
@@ -447,7 +461,9 @@ fn recording_thread_inner(
 
     // Block here — this thread's only job now is to keep the stream (and
     // its COM apartment, on Windows) alive until told to stop.
-    let _ = stop_rx.recv();
+    while let Err(mpsc::RecvTimeoutError::Timeout) = stop_rx.recv_timeout(HEADER_FLUSH_INTERVAL) {
+        checkpoint_writer(&writer);
+    }
     eprintln!("[audio] stop signal received, tearing down stream");
 
     drop(stream);
@@ -458,6 +474,18 @@ fn recording_thread_inner(
         .and_then(|w| w.finalize().map_err(|e| e.to_string()));
 
     let _ = done_tx.send(finalize_result);
+}
+
+/// Whether the recording in progress is writing into `meeting_dir`.
+pub fn is_recording_into(state: &RecordingState, meeting_dir: &std::path::Path) -> bool {
+    state
+        .lock()
+        .map(|guard| {
+            guard
+                .as_ref()
+                .is_some_and(|active| active.file_path.parent() == Some(meeting_dir))
+        })
+        .unwrap_or(false)
 }
 
 #[tauri::command]
@@ -683,6 +711,32 @@ pub fn take_recording_error(state: State<RecordingState>) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_checkpointed_recording_is_readable_before_it_is_finalized() {
+        let path = std::env::temp_dir().join(format!(
+            "openminutes-checkpoint-{}.wav",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 16_000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let writer = std::sync::Mutex::new(super::create_recording_writer(&path, spec).unwrap());
+        for sample in 0..1_000i16 {
+            writer.lock().unwrap().write_sample(sample).unwrap();
+        }
+        super::checkpoint_writer(&writer);
+
+        // Read while the writer is still open, as after a crash.
+        let length = hound::WavReader::open(&path).unwrap().len();
+        drop(writer);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(length, 1_000);
+    }
+
     use super::*;
 
     #[test]

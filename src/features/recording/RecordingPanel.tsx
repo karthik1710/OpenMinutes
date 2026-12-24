@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as api from "../../services/api";
 import { timecode } from "../../services/format";
 import { useRecorder } from "../../hooks/useRecorder";
@@ -13,6 +13,8 @@ interface Props {
   missingModels: ModelStatus[];
   /** Back to the first-run setup screen, for someone who skipped it. */
   onOpenSetup: () => void;
+  /** The last meeting deleted elsewhere, so its processing card is dropped. */
+  deletedMeetingId: string | null;
 }
 
 /** Sentinel for "whatever Windows considers default", which Rust spells `null`. */
@@ -30,6 +32,7 @@ export function RecordingPanel({
   setupReady,
   missingModels,
   onOpenSetup,
+  deletedMeetingId,
 }: Props) {
   const recorder = useRecorder();
   const [title, setTitle] = useState("");
@@ -54,6 +57,14 @@ export function RecordingPanel({
     }
   });
 
+  useEffect(() => {
+    setActiveId((id) => (id === deletedMeetingId ? null : id));
+  }, [deletedMeetingId]);
+
+  // `recorder.state` only leaves "idle" once the meeting row exists, so this
+  // is what stops a double-click from creating two.
+  const starting = useRef(false);
+
   const deviceName = selectedDevice === DEFAULT_DEVICE ? null : selectedDevice;
   const recording = recorder.state === "recording";
   const busy = recorder.state === "starting" || recorder.state === "stopping";
@@ -62,6 +73,8 @@ export function RecordingPanel({
   const failed = status?.status === "failed" || processError !== null;
 
   const startMeeting = async () => {
+    if (starting.current) return;
+    starting.current = true;
     setError(null);
     setProcessError(null);
     setActiveId(null);
@@ -71,6 +84,8 @@ export function RecordingPanel({
       await recorder.start(deviceName, meeting.id);
     } catch (err) {
       setError(api.errorMessage(err));
+    } finally {
+      starting.current = false;
     }
   };
 
