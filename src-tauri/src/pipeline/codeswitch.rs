@@ -27,6 +27,14 @@
 //! and click-to-play all need. VAD is still what decides *where* the cuts
 //! fall, so a block boundary never lands in the middle of a word, and the
 //! silence between blocks is never sent to whisper at all.
+//!
+//! ## When the Omnilingual models are installed
+//!
+//! whisper-small is weak on Tamil, so with both optional Omnilingual models
+//! present the same blocks (capped shorter) are routed by script instead:
+//! Tamil to Omnilingual 1B, the rest to the whisper-server below. That path
+//! lives in [`crate::pipeline::omni`]; this module supplies its block planning,
+//! the server and the response parsing.
 
 use crate::pipeline::http;
 use crate::pipeline::models::SttSegment;
@@ -103,7 +111,39 @@ impl Block {
 /// `vad_speech_pad_ms` setting silence trimming uses, so a cut never clips a
 /// word onset.
 pub fn plan_blocks(speech: &[SpeechSegment], total_ms: i64, pad_ms: i64) -> Vec<Block> {
-    let segments = split_overlong(normalize(speech));
+    plan_blocks_within(speech, total_ms, pad_ms, BlockLimits::WHISPER)
+}
+
+/// How long a block may be. whisper's limits are set by its 30 s window;
+/// the routed path's by Omnilingual's memory (see
+/// [`crate::pipeline::omni::plan_routed_blocks`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BlockLimits {
+    /// Speech is grouped into a block up to this length.
+    pub target_ms: i64,
+    /// Before padding, no block is longer than this.
+    pub max_ms: i64,
+    /// A shorter block is folded into a neighbour when that fits.
+    pub min_ms: i64,
+}
+
+impl BlockLimits {
+    pub const WHISPER: BlockLimits = BlockLimits {
+        target_ms: TARGET_BLOCK_MS,
+        max_ms: MAX_BLOCK_MS,
+        min_ms: MIN_BLOCK_MS,
+    };
+}
+
+/// [`plan_blocks`] under explicit limits. Before padding every block is at
+/// most `limits.max_ms` long; padding then adds at most `pad_ms` to each end.
+pub fn plan_blocks_within(
+    speech: &[SpeechSegment],
+    total_ms: i64,
+    pad_ms: i64,
+    limits: BlockLimits,
+) -> Vec<Block> {
+    let segments = split_overlong(normalize(speech), limits);
     if segments.is_empty() {
         return Vec::new();
     }
@@ -111,7 +151,7 @@ pub fn plan_blocks(speech: &[SpeechSegment], total_ms: i64, pad_ms: i64) -> Vec<
     let mut blocks: Vec<Block> = Vec::new();
     for segment in segments {
         match blocks.last_mut() {
-            Some(block) if segment.end_ms - block.start_ms <= TARGET_BLOCK_MS => {
+            Some(block) if segment.end_ms - block.start_ms <= limits.target_ms => {
                 block.end_ms = segment.end_ms;
             }
             _ => blocks.push(Block {
@@ -121,7 +161,7 @@ pub fn plan_blocks(speech: &[SpeechSegment], total_ms: i64, pad_ms: i64) -> Vec<
         }
     }
 
-    absorb_short_blocks(&mut blocks);
+    absorb_short_blocks(&mut blocks, limits);
     pad_into_silence(&mut blocks, pad_ms, total_ms);
     blocks
 }
@@ -148,21 +188,22 @@ fn normalize(speech: &[SpeechSegment]) -> Vec<SpeechSegment> {
     merged
 }
 
-/// Cuts a stretch of unbroken speech longer than [`MAX_BLOCK_MS`] into equal
-/// parts of at most [`TARGET_BLOCK_MS`].
+/// Cuts a stretch of unbroken speech longer than the maximum ([`MAX_BLOCK_MS`]
+/// for whisper) into equal parts of at most the target ([`TARGET_BLOCK_MS`]).
 ///
 /// This is the one place a cut can land mid-word, and it is the lesser evil:
 /// the alternative is decoding a multi-minute monologue in a language read off
 /// its first few seconds, which is exactly what a mixed-language meeting breaks.
-fn split_overlong(segments: Vec<SpeechSegment>) -> Vec<SpeechSegment> {
+fn split_overlong(segments: Vec<SpeechSegment>, limits: BlockLimits) -> Vec<SpeechSegment> {
+    let target = limits.target_ms.max(1);
     let mut out = Vec::with_capacity(segments.len());
     for segment in segments {
         let length = segment.duration_ms();
-        if length <= MAX_BLOCK_MS {
+        if length <= limits.max_ms {
             out.push(segment);
             continue;
         }
-        let parts = (length + TARGET_BLOCK_MS - 1) / TARGET_BLOCK_MS;
+        let parts = (length + target - 1) / target;
         for part in 0..parts {
             let start = segment.start_ms + (length * part) / parts;
             let end = segment.start_ms + (length * (part + 1)) / parts;
@@ -177,11 +218,11 @@ fn split_overlong(segments: Vec<SpeechSegment>) -> Vec<SpeechSegment> {
 
 /// Folds a too-short block into its neighbour when the result still fits.
 /// A three-second block is a poor thing to ask a language detector about.
-fn absorb_short_blocks(blocks: &mut Vec<Block>) {
+fn absorb_short_blocks(blocks: &mut Vec<Block>, limits: BlockLimits) {
     let mut index = 1;
     while index < blocks.len() {
-        let short = blocks[index].duration_ms() < MIN_BLOCK_MS;
-        let fits = blocks[index].end_ms - blocks[index - 1].start_ms <= MAX_BLOCK_MS;
+        let short = blocks[index].duration_ms() < limits.min_ms;
+        let fits = blocks[index].end_ms - blocks[index - 1].start_ms <= limits.max_ms;
         if short && fits {
             blocks[index - 1].end_ms = blocks[index].end_ms;
             blocks.remove(index);
@@ -191,8 +232,8 @@ fn absorb_short_blocks(blocks: &mut Vec<Block>) {
     }
     // The first block can be the short one, and has no earlier neighbour.
     if blocks.len() > 1
-        && blocks[0].duration_ms() < MIN_BLOCK_MS
-        && blocks[1].end_ms - blocks[0].start_ms <= MAX_BLOCK_MS
+        && blocks[0].duration_ms() < limits.min_ms
+        && blocks[1].end_ms - blocks[0].start_ms <= limits.max_ms
     {
         blocks[1].start_ms = blocks[0].start_ms;
         blocks.remove(0);
@@ -204,7 +245,7 @@ fn absorb_short_blocks(blocks: &mut Vec<Block>) {
 /// Two blocks that overlapped would transcribe the same words twice, so each
 /// side may take at most half of the gap between them. Padding into silence is
 /// free; padding into speech would duplicate it.
-fn pad_into_silence(blocks: &mut [Block], pad_ms: i64, total_ms: i64) {
+pub(crate) fn pad_into_silence(blocks: &mut [Block], pad_ms: i64, total_ms: i64) {
     if pad_ms <= 0 || blocks.is_empty() {
         return;
     }
@@ -492,7 +533,11 @@ impl WhisperServer {
 
     /// Transcribes one block of 16 kHz mono WAV bytes and returns the raw
     /// `verbose_json` body.
-    pub fn transcribe_block(&self, wav: &[u8]) -> Result<String, String> {
+    ///
+    /// `language` is `auto` everywhere except the routed path's Latin-script
+    /// blocks, which it forces to `en` because Omnilingual already read them
+    /// as Latin script — whisper's own Tamil detection then never matters.
+    pub fn transcribe_block(&self, wav: &[u8], language: &str) -> Result<String, String> {
         let mut form = http::Multipart::new();
         form.file("file", "block.wav", "audio/wav", wav);
         // verbose_json is the only response format that carries both the
@@ -500,7 +545,7 @@ impl WhisperServer {
         // code-switching needs out of every block.
         form.field("response_format", "verbose_json");
         // Per block, not per file: this is the entire point of the mode.
-        form.field("language", "auto");
+        form.field("language", language);
         // Load-bearing, not tuning knobs (docs/benchmarks.md): without them
         // whisper.cpp has been observed to collapse a real ~13 s span of
         // speech into one short, wrong sentence.
@@ -598,22 +643,13 @@ pub fn transcribe(run: &BlockRun) -> Result<Option<BlockOutcome>, String> {
     }
 
     let started = Instant::now();
-    let log_path = match run.data_dir {
-        Some(dir) => dir.join("logs").join("whisper-server.log"),
-        None => run.wav_path.with_extension("whisper-server.log"),
-    };
-    let server = WhisperServer::start(
-        &run.paths.whisper_server(),
-        &run.paths.stt_model,
-        run.threads,
-        &log_path,
-    )?;
+    let server = start_server(run)?;
 
     let mut segments: Vec<SttSegment> = Vec::new();
     let mut peak_ram_mb: Option<u64> = None;
     for (index, block) in blocks.iter().enumerate() {
         let wav = encode_block(&samples, sample_rate, block)?;
-        let raw = server.transcribe_block(&wav).map_err(|e| {
+        let raw = server.transcribe_block(&wav, "auto").map_err(|e| {
             format!(
                 "block {} of {} ({}s-{}s) failed: {e}",
                 index + 1,
@@ -636,10 +672,28 @@ pub fn transcribe(run: &BlockRun) -> Result<Option<BlockOutcome>, String> {
     }))
 }
 
+/// Starts whisper-server for a block run, with the shipped model and flags.
+pub(crate) fn start_server(run: &BlockRun) -> Result<WhisperServer, String> {
+    let log_path = match run.data_dir {
+        Some(dir) => dir.join("logs").join("whisper-server.log"),
+        None => run.wav_path.with_extension("whisper-server.log"),
+    };
+    WhisperServer::start(
+        &run.paths.whisper_server(),
+        &run.paths.stt_model,
+        run.threads,
+        &log_path,
+    )
+}
+
 /// Cuts one block out of the recording as a 16 kHz mono WAV, in memory —
 /// dozens of block files per meeting would be litter, and none of them is an
 /// artifact anyone would ever want to keep.
-fn encode_block(samples: &[f32], sample_rate: u32, block: &Block) -> Result<Vec<u8>, String> {
+pub(crate) fn encode_block(
+    samples: &[f32],
+    sample_rate: u32,
+    block: &Block,
+) -> Result<Vec<u8>, String> {
     let start = ms_to_samples(block.start_ms, sample_rate).min(samples.len());
     let end = ms_to_samples(block.end_ms, sample_rate).clamp(start, samples.len());
     preprocess::encode_mono_16k(&samples[start..end])
@@ -652,7 +706,7 @@ fn ms_to_samples(ms: i64, sample_rate: u32) -> usize {
     ((ms as i128 * sample_rate as i128) / 1000) as usize
 }
 
-fn samples_to_ms(samples: usize, sample_rate: u32) -> i64 {
+pub(crate) fn samples_to_ms(samples: usize, sample_rate: u32) -> i64 {
     if sample_rate == 0 {
         return 0;
     }

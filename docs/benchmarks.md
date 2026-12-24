@@ -187,6 +187,65 @@ Candidates are whisper.cpp and sherpa-onnx's Whisper ONNX runner. Not faster-whi
 
 **Word timestamps are on, and they do not disturb the required flags.** `--output-json-full` (`-ojf`) is *additive* to `--output-json` — spelling verified against the vendored binary's own `--help`, not assumed — so `--max-len 80 --split-on-word --max-context 0` are passed exactly as before and the segmentation behaviour above is unchanged. Its cost has not been measured: it makes the JSON file larger and nothing has timed a run with and without it. A build too old for the flag bails on the argument before loading a model, and `stt.rs` re-runs once without it, which is a second process start rather than a second decode. The code-switched path gets the same data from `whisper-server`'s `verbose_json`, so both STT strategies populate `SttSegment.words` — on a server build old enough to omit the field, transcription is unaffected and only the word-level split is lost.
 
+### STT candidates on Tamil and English: FLEURS (2026-12-20)
+
+**First Tamil measurement of any kind in this project.** The test material is read speech, one language per clip, from the FLEURS test split (CC-BY 4.0): 20 Tamil and 15 English sentences, ~4 and ~2.7 minutes in total. That is **not Tanglish and not a meeting**, so this settles accuracy per language and speed, not code-switching. The run was outside `bench_cli`, with a throwaway script. Every whisper run used the shipped `whisper-cli` (b4938) and the required flags with beam 5 / best-of 5, `--language auto`, and 8 threads. Omnilingual ran on the installed sherpa-onnx v1.13.6 `sherpa-onnx-offline.exe` (`--omnilingual-asr-model`, int8, greedy CTC, 8 threads). Each model ran as one process over all the clips, so the model loads once. The machine was the i7-1260P, otherwise idle. Scoring lowercases, strips punctuation, symbols and zero-width joiners, and keeps Tamil combining marks. CER is computed with spaces removed. **Read CER for Tamil, not WER:** Tamil words are long, and one split compound (புள்ளிவிவரத்தை → புள்ளி விவரத்தை) counts as a whole wrong word.
+
+| model | Tamil CER | Tamil WER | Tamil RTF | Tamil in Tamil script | whisper's language guess on Tamil | English CER | English WER | English RTF |
+|---|---|---|---|---|---|---|---|---|
+| `whisper-small` (shipped) | 33.4 | 77.1 | 2.26 | 85% | ta 17, **ml 2, si 1** | 3.1 | 6.2 | 1.33 |
+| `whisper-large-v3-turbo` q5_0 | 19.0 | 70.2 | 6.26 | 100% | ta 20 | 2.3 | 4.3 | 6.46 |
+| `whisper-large-v3` q5_0 (5 clips per language) | 9.1 | 44.3 | 8.09 | 100% | ta 5 | 1.6 | 2.0 | 8.69 |
+| Omnilingual ASR 300M CTC | 17.1 | 56.5 | 0.14 | 100% | n/a | 6.6 | 17.6 | 0.16 |
+| **Omnilingual ASR 1B CTC** | **10.6** | **42.6** | **0.41** | 100% | n/a | 5.0 | 9.1 | 0.54 |
+
+On the 5 Tamil clips all five models share, CER is small 12.7, turbo 10.9, Omnilingual 300M 17.6, **Omnilingual 1B 5.7**, and large-v3 9.1.
+
+What this shows:
+
+- **Whisper is slow on Tamil, and the cause is the decoder.** whisper-small runs at 1.7× its English time on Tamil. Its byte-level tokenizer spends many tokens per Tamil word, and beam-search decoding is serial. **The whisper RTFs here are inflated by short clips.** whisper pads every input to a 30 s window, so an ~11 s clip pays for 30 s of encoder. Read them against each other, not against the 0.42× long-audio English figure above. The large models' encoders are the cost on this CPU: turbo is ~5× slower than small even on English, and neither large model can ship on the minimum machine.
+- **Whisper-small's language detection fails on Tamil.** 3 of 20 clips came back as Malayalam or Sinhala, in that script. The `code-switched` strategy runs this same detection per block.
+- **Omnilingual 1B is the most accurate on Tamil, ahead of large-v3, at ~20× large-v3's speed.** It is CTC, so it has no decoder loop, and its speed does not depend on the language. Its English is behind whisper-small, though: it outputs lowercase with no punctuation, and it misspells proper nouns ("goth fitched and shlegel" for "Goethe, Fichte, and Schlegel"). It takes no language setting at all. Its weakness for Tanglish is that English words embedded in Tamil come back in mixed or Tamil script: "USOC" came out as "us்ஓசி".
+- **Routing by the script Omnilingual writes is free and was exact.** Each clip was sent to whisper-small if its Omnilingual output was mostly Latin, and otherwise kept. That made 0 mistakes in 35 clips with either Omnilingual size. The routed result is the best of both: Tamil CER 10.6 / WER 42.6 (Omnilingual 1B) and English CER 3.1 / WER 6.2 (whisper-small). No separate language-ID pass is needed. `whisper-cli --detect-language` was tried and dropped, at ~7 s a block including model load.
+- **Parallel whisper workers do not help.** One process at 8 threads against 2×4 and 4×2 on the same clips took 215 / 211 / 222 s on English and 540 / 565 / 566 s on Tamil. The CPU is already saturated.
+
+**Omnilingual must be fed short blocks, with the model loaded once.** Its cost grows faster than the audio does: CTC over full self-attention. Here are single runs of the 1B on one file, including the ~10 s model load:
+
+| input | wall | peak working set | peak commit |
+|---|---|---|---|
+| 12 s | 16.3 s | 1,219 MB | 1,571 MB |
+| 30 s | 31.2 s | 1,463 MB | 2,102 MB |
+| 60 s | 73.3 s | 3,319 MB | 4,222 MB |
+| 4 min 9 s | killed after >10 min | 9,657 MB | 37,468 MB (machine down to 906 MB free) |
+
+The 300M at 30 s took 13.2 s and peaked at 811 MB. `codeswitch.rs`'s blocks are 6–45 s (target 30 s), so an Omnilingual path would need its own ~30 s cap, and a hard one: a single unbroken 4-minute block would take the machine down.
+
+**Routed STT design: built, optional, and not measured on Tanglish.** Pass 1 runs Omnilingual 300M over every VAD block, as a router at RTF ~0.15. Blocks it writes in Tamil script go to Omnilingual 1B. Blocks it writes in Latin script go to whisper-small with the language forced to `en`, so whisper's Tamil detection never matters. The passes run sequentially, one model in memory at a time, with a peak of ~1.5 GB, all before the LLM loads. That projects to roughly +0.15 RTF over today on an all-English meeting, and from ~2.3× to ~0.6× on an all-Tamil one. Everything ships inside the pinned sherpa-onnx v1.13.6 archive: `sherpa-onnx-offline.exe` has joined its `Launch` list, and the models are Apache-2.0 (300M: 293 MB, 1B: 786 MB download). **Gate before adopting:** one real Tanglish recording with a hand-corrected reference (risk 3). The open question it has to answer is whether embedded English rendered in Tamil script is acceptable in the transcript.
+
+**What was built (2026-12-20).** `pipeline/omni.rs`, used by code-switched mode **only when both models are installed**. They are optional catalog entries (`stt-omni-300m`, `stt-omni-1b`), installed by hand from Settings → Models and never offered at first-run setup; without them code-switched mode is the whisper block path, unchanged. Blocks come from the same VAD planner with a hard cap: 30 s *including* padding (target 25 s, padding capped at 2 s), and the routed path runs even on a one-block recording. Block WAVs go to a temporary folder inside the meeting folder, deleted on every exit path. The 300M router runs once over all blocks (at most 64 files per process), and each block is routed on the letters it wrote: ≥ 50% Tamil script → 1B, ≥ 50% Latin → whisper-small with `language=en`, anything else → whisper-small on `auto`. 1B segments are built from its per-character timestamps (a word ends 0.2 s after its last character or where the next begins, whichever is first; a segment breaks at a pause over 0.8 s or before 80 characters) and tagged `ta`. Any failure falls back to the whisper block path with a visible warning. Smoke run on the i7-1260P: the 30 s FLEURS Tamil clip planned as two 15 s blocks, both routed to 1B, 46.5 s wall including both model loads, 1,445 MB peak. **Routing is per block, and a block holding both languages loses the minority one.** On a 3:53 synthetic mix of alternating whole FLEURS sentences (10 Tamil, 10 English), 8 of 10 blocks routed to 1B: 9 of 10 Tamil sentences came back well, but of the English sentences inside those blocks, 4 were dropped and the rest came back garbled, partly in Tamil script ("alloys are basically…" → "அவoயஸ அர் பேசிகல…"). The whisper block path on the same clip loses differently: 4 Tamil sentences dropped (one block came back as "(Speaking in Tamil)") and 5 English ones. Routed: 316 s, peak 1,778 MB; whisper blocks: 303 s, 794 MB. Routing at the VAD-utterance level instead of per block is the obvious next step to measure. **It stays optional until a real Tanglish recording has been through it** (roadmap, backlog).
+
+**Baseline with the routed path on (2026-12-20, i7-1260P, `bench-runs/20261220-163418-baseline`): PASS.** Both baseline clips are English, so every block went to whisper (council: 4 Latin + 2 other of 6 blocks; TED: 31 Latin + 2 other of 33); this measures the cost of routing on English, not the Tamil gain. Same-day comparison against the whisper block path (`20261220-154533-baseline`, TED only):
+
+| clip | path | WER | S / D / I | STT wall | STT peak RAM |
+|---|---|---|---|---|---|
+| council (135 s) | whisper blocks | 16.4% | 26/7/23 | 133.3 s, 147.8 s (two runs) | 789 MB |
+| council (135 s) | routed | 16.1% | 26/7/22 | 92.5 s | 889 MB |
+| TED (704 s) | whisper blocks | 2.7% | 18/8/26 | 547.4 s | 799 MB |
+| TED (704 s) | routed | 3.8% | 24/7/44 | 630.1 s | 1,223 MB |
+
+The 300M router costs about 140 s on the TED talk by itself (29 × 25 s files; 139.6 s on 16 threads, 152.9 s on 8; 1,216 MB peak). The routed TED run also had the other stages running about 2× slower than the comparison run (preprocess 91.7 s against 41.6 s), so its STT wall is an upper bound. TED WER rose 1.1 pp, inside the ±2 pp gate, mostly as insertions (26 → 44) from the shorter 25 s blocks and forced `en`; the recorded expectation was not updated. **Pitfall that cost the first run:** a release build resolves the *bundled* sherpa-onnx (`target/<profile>/runtimes`) first, and a copy made before `sherpa-onnx-offline.exe` joined the `Launch` list silently disabled routing, so the first "routed" baseline actually measured the whisper path. Re-run `scripts/prepare-runtimes.ps1` and touch `tauri.conf.json` after pulling this change; the pipeline now warns when both models are installed but the recognizer is missing.
+
+**Routing per utterance (2026-12-23).** The router now hears VAD pieces of up to ~10 s (grouped to 8 s, a piece under 2 s folded into its neighbour, one with fewer than 6 letters of output following the route before it), and consecutive same-route pieces are then grouped into blocks of at most 30 s with padding, so a language switch at a pause is a block boundary. Same 3:53 mix, scored by `bench_cli compare --variants whisper-small` + a script comparing Tamil-script letters to the Tamil references (CER) and Latin words to the English ones (WER):
+
+| routing | blocks | Tamil CER | English WER | STT wall | STT peak RAM |
+|---|---|---|---|---|---|
+| per block (≤ 30 s) | 11 | 17.7% | 60.6% | 193.6 s | 1,527 MB |
+| per utterance | 20 (10 Tamil, 10 Latin) | **10.7%** | **9.3%** | 321.9 s | 1,425 MB |
+
+Every sentence landed in a block of its own language. The cost is whisper's: each short Latin block is still padded to a 30 s window, so ten ~10 s English blocks cost ten full windows (the whisper block path took 303 s on this clip, per the smoke run above). The mix is read speech with a pause at every switch; switching *inside* an utterance is still decided for the utterance as a whole, which only a real Tanglish recording will measure.
+
+Baseline with per-utterance routing (`bench-runs/20261223-014826-baseline`): **PASS**. Council 17.0% WER (S/D/I 30/5/23; 21 pieces → 6 Latin blocks), TED 3.9% (21/9/47; 102 pieces → 32 Latin + 1 other), level with per-block routing (16.1% / 3.8%). Timings from this run are not comparable: the machine was under memory pressure from other applications (preprocess 113.3 s on TED against 41.6 s in the clean comparison run; STT 764.1 s).
+
 ### Code-switching, English/Tamil
 
 **`--language auto` does not solve this.** whisper.cpp's `auto` detects a language *once*, from the opening window, and applies it to the whole file. In a Tanglish meeting that locks the decoder to whichever language came first and degrades the other for the rest: Tamil comes back romanized or dropped when locked to `en`; English garbled or transliterated when locked to `ta`. The setting looked like it handled code-switching. It did not.
@@ -415,7 +474,7 @@ cargo run --release --bin bench_cli -- compare <audio.wav | meeting-id> [--out <
 
 | Kind | Baseline (shipped) | Bench candidates (`bench/catalog.rs`) |
 |---|---|---|
-| STT | `whisper-small` | `whisper-medium`, `whisper-large-v3-turbo` (q5_0 file) |
+| STT | `whisper-small` | `whisper-medium`, `whisper-large-v3-turbo`, `whisper-large-v3` (both q5_0 files) |
 | LLM | `qwen3-8b-q4` (Q4_K_M) | `gemma3-4b-q4`, `qwen35-4b-q4`, `gemma4-e2b-q4`, `llama3.1-8b-q4`, `gemma4-e4b-qat-q4`, `qwen35-9b-q4`, `qwen3-8b-q5`; `--with-large` adds `gemma4-12b-qat-q4` and `gemma3-12b-q4`, quality-ceiling references that are **over the 16 GB budget by design** and could not ship |
 | Denoiser | GTCRN | `denoise-dpdfnet4` (DPDFNet-4, ONNX, 16 kHz) |
 
@@ -448,7 +507,7 @@ cargo run --release --bin bench_cli -- compare <audio.wav | meeting-id> [--out <
 | Group | Variants (names usable with `--variants`) |
 |---|---|
 | Front end (STT fixed to `whisper-small`) | `raw` (resample to 16 kHz mono only), `shipped` (the default chain: GTCRN + leveler + compressor + normalize), `no-leveler`, `nr-instead-of-gtcrn` (model-free noise reduction in place of GTCRN), `gtcrn-only` (DC + high-pass + GTCRN, no level stages), `dpdfnet4` (default chain with DPDFNet-4 in place of GTCRN, composed bench-side because the pipeline has no switch for it) |
-| STT (shipped front end) | `whisper-small`, `whisper-medium`, `whisper-large-v3-turbo` (q5_0 file) |
+| STT (shipped front end) | `whisper-small`, `whisper-medium`, `whisper-large-v3-turbo`, `whisper-large-v3` (both q5_0 files) |
 | LLM (minutes from the `shipped` transcript) | `qwen3-8b-q4` plus every installed LLM candidate; `--llm-file` adds an ad-hoc GGUF as `file-<stem>` |
 
 - No flags: every variant; one that isn't installed is reported as skipped with the `setup` command that would install it.

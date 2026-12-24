@@ -72,6 +72,28 @@ pub fn candidates() -> Vec<Candidate> {
             },
             large: false,
         },
+        Candidate {
+            entry: CatalogEntry {
+                id: "whisper-large-v3",
+                kind: ModelKind::Stt,
+                label: "Whisper large-v3 (q5_0)",
+                subdir: "stt",
+                // The full 32-layer decoder. Turbo cut it to 4 layers for
+                // speed, and that cut is expected to cost most on
+                // low-resource languages such as Tamil (measured below in
+                // docs/benchmarks.md, FLEURS Tamil) — so this is the
+                // multilingual ceiling of the Whisper family, not a speed
+                // candidate. q5_0 for the same reason turbo uses it.
+                url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-q5_0.bin",
+                download_name: "ggml-large-v3-q5_0.bin",
+                archive: None,
+                expect_relative: "ggml-large-v3-q5_0.bin",
+                // 1,081,140,203 bytes (checked 2026-12-20).
+                approx_size_mb: 1031,
+                notes: "Bench candidate: full large-v3 (32-layer decoder), q5_0; the Whisper multilingual ceiling.",
+            },
+            large: false,
+        },
         // ---------------------------------------------------------------- LLM
         //
         // Smallest first, so `setup` finishes the cheap downloads before the

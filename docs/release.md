@@ -51,7 +51,7 @@ For each runtime, the script:
 
 1. Uses the cached archive in `vendor/cache/` if its SHA-256 matches the pin. Otherwise it downloads the archive again with Windows' own `curl.exe` (`--disable --proto =https --proto-redir =https`). A mismatch is a hard failure: nothing is bundled.
 2. Unpacks it with `%SystemRoot%\System32\tar.exe`, never a `tar` from `PATH`, because Git Bash's tar misreads `C:`.
-3. Keeps every `.dll` plus only the executables OpenMinutes launches: `whisper-cli.exe` and `whisper-server.exe`; `llama-server.exe`; and `sherpa-onnx-offline-speaker-diarization.exe`, `sherpa-onnx-offline-denoiser.exe` and `sherpa-onnx-vad.exe`. Test, example and benchmark executables are dropped. It refuses an archive that holds two different files with the same name.
+3. Keeps every `.dll` plus only the executables OpenMinutes launches: `whisper-cli.exe` and `whisper-server.exe`; `llama-server.exe`; and `sherpa-onnx-offline-speaker-diarization.exe`, `sherpa-onnx-offline-denoiser.exe`, `sherpa-onnx-vad.exe` and `sherpa-onnx-offline.exe` (the optional Omnilingual STT models). Test, example and benchmark executables are dropped. It refuses an archive that holds two different files with the same name.
 4. Signs every kept file through `sign.ps1`.
 5. Only then writes `manifest.json`, so the digests describe the signed bytes the installer ships.
 
