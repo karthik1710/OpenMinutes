@@ -7,8 +7,11 @@
 //!
 //! Two invariants matter here:
 //!
-//! * **A turn is never split.** Cutting a speaker mid-sentence is how you get
-//!   an action item attributed to the wrong person, or half a decision.
+//! * **A turn is split only when it cannot fit a chunk by itself.** Cutting a
+//!   speaker mid-sentence is how you get half a decision, so ordinary turns
+//!   stay whole. But one person talking for half an hour is one turn, and sent
+//!   whole it overflows the model's context and loses the minutes entirely.
+//!   Its parts keep the speaker and get their own start times.
 //! * **Timestamps survive chunking** ("never lose original timestamps").
 //!   Each rendered turn carries its own second-offset so the model can quote it
 //!   back as evidence.
@@ -72,11 +75,15 @@ pub fn chunk_transcript(
     overlap_turns: usize,
 ) -> Vec<Chunk> {
     let max_chars = max_chars.max(200);
+    let segments: Vec<TranscriptSegment> = segments
+        .iter()
+        .flat_map(|segment| split_long_turn(segment, max_chars))
+        .collect();
     let mut chunks: Vec<Chunk> = Vec::new();
     let mut current: Vec<TranscriptSegment> = Vec::new();
     let mut current_len = 0usize;
 
-    for segment in segments {
+    for segment in &segments {
         // The rendered length, not the raw text length: the timestamp and
         // speaker prefix are part of what the model has to read.
         let cost = segment.text.chars().count() + segment.speaker_label.chars().count() + 16;
@@ -102,6 +109,64 @@ pub fn chunk_transcript(
     }
 
     chunks
+}
+
+/// Cuts a turn too long for one chunk into parts that fit, on word boundaries
+/// and after a sentence end when the last quarter of a part has one. Tamil from
+/// Omnilingual has no punctuation, so words are often all there is. Each part's
+/// time is its share of the turn by characters: an estimate, but far closer
+/// than stamping minutes of talk with the moment it began.
+fn split_long_turn(turn: &TranscriptSegment, max_chars: usize) -> Vec<TranscriptSegment> {
+    let total = turn.text.chars().count();
+    let room = max_chars
+        .saturating_sub(turn.speaker_label.chars().count() + 16)
+        .max(1);
+    if total <= room {
+        return vec![turn.clone()];
+    }
+
+    let mut texts: Vec<String> = Vec::new();
+    let mut current: Vec<&str> = Vec::new();
+    let mut length = 0usize;
+    for word in turn.text.split_whitespace() {
+        let size = word.chars().count();
+        if !current.is_empty() && length + 1 + size > room {
+            texts.push(current.join(" "));
+            current.clear();
+            length = 0;
+        }
+        length += size + usize::from(!current.is_empty());
+        current.push(word);
+        if length * 4 >= room * 3 && word.ends_with(['.', '?', '!', '।']) {
+            texts.push(current.join(" "));
+            current.clear();
+            length = 0;
+        }
+    }
+    if !current.is_empty() {
+        texts.push(current.join(" "));
+    }
+
+    let kept: usize = texts.iter().map(|t| t.chars().count()).sum::<usize>().max(1);
+    let duration = (turn.end_ms - turn.start_ms).max(0);
+    let at = |chars: usize| turn.start_ms + duration * chars as i64 / kept as i64;
+    let mut before = 0usize;
+    texts
+        .into_iter()
+        .map(|text| {
+            let start_ms = at(before);
+            before += text.chars().count();
+            TranscriptSegment {
+                start_ms,
+                end_ms: at(before),
+                text,
+                // Offsets into the whole turn's text; chunk text is masked
+                // before it gets here, so nothing downstream reads them.
+                flags: Vec::new(),
+                ..turn.clone()
+            }
+        })
+        .collect()
 }
 
 fn finish(index: usize, segments: Vec<TranscriptSegment>) -> Chunk {
@@ -199,8 +264,6 @@ mod tests {
     fn chunks_stay_near_the_character_budget() {
         let chunks = chunk_transcript(&long_meeting(60), 1_200, 1);
         for chunk in &chunks {
-            // One over-long turn is allowed to exceed the budget alone, but a
-            // multi-turn chunk must not run away.
             if chunk.segments.len() > 1 {
                 assert!(
                     chunk.render().chars().count() < 1_200 * 2,
@@ -213,11 +276,34 @@ mod tests {
     }
 
     #[test]
-    fn a_single_over_long_turn_is_never_split() {
-        let huge = vec![turn(0, "0", &"word ".repeat(2_000))];
-        let chunks = chunk_transcript(&huge, 500, 1);
-        assert_eq!(chunks.len(), 1);
-        assert_eq!(chunks[0].segments.len(), 1);
+    fn a_turn_too_long_for_a_chunk_is_split_without_losing_a_word() {
+        let text = (0..2_000).map(|i| format!("சொல்{i}")).collect::<Vec<_>>().join(" ");
+        let mut huge = turn(100, "0", &text);
+        huge.end_ms = 1_900_000;
+        let chunks = chunk_transcript(&[huge], 1_200, 1);
+        assert!(chunks.len() > 5);
+        for chunk in &chunks {
+            assert!(chunk.render().chars().count() <= 1_200, "{}", chunk.render().len());
+            assert!(chunk.segments.iter().all(|s| s.speaker_label == "Person 0"));
+        }
+        let parts: Vec<&TranscriptSegment> = chunks.iter().flat_map(|c| &c.segments).collect();
+        let joined: Vec<&str> = parts.iter().map(|s| s.text.as_str()).collect();
+        assert_eq!(joined.join(" "), text);
+        // The parts run through the turn's own time, in order.
+        assert_eq!(parts[0].start_ms, 100_000);
+        assert_eq!(parts.last().unwrap().end_ms, 1_900_000);
+        for pair in parts.windows(2) {
+            assert_eq!(pair[0].end_ms, pair[1].start_ms);
+            assert!(pair[1].start_ms > pair[0].start_ms);
+        }
+    }
+
+    #[test]
+    fn a_turn_that_fits_is_left_exactly_as_it_was() {
+        let original = turn(0, "0", "two  spaces stay.  And so does this.");
+        let parts = split_long_turn(&original, 200);
+        assert_eq!(parts.len(), 1);
+        assert_eq!(parts[0].text, original.text);
     }
 
     #[test]
