@@ -244,7 +244,7 @@ pub fn run(
     let started = std::time::Instant::now();
     let mut metrics = RunMetrics {
         stt_model: request.settings.effective_stt_model(),
-        llm_model: request.settings.effective_llm_model(),
+        llm_model: request.paths.llm_model_id.clone(),
         stt_threads: request.config.stt_threads,
         diarization_threads: request.config.diarization_threads,
         expected_speakers: request.config.expected_speakers,
@@ -290,6 +290,9 @@ pub fn run(
     })?;
     let mut stt_segments = outcome.segments;
     metrics.stt = outcome.metrics;
+    if let Some(model) = outcome.model {
+        metrics.stt_model = model;
+    }
     metrics.stt_blocks = outcome.blocks;
     metrics.stt_languages = outcome.languages;
     metrics.warnings.extend(outcome.warnings);
@@ -592,16 +595,13 @@ fn run_vad(request: &RunRequest, processed: &Path, metrics: &mut RunMetrics) -> 
         speech: Some(report.segments.clone()),
     };
 
-    // Code-switched STT already skips the silence between its blocks, and it
-    // needs the speech segments to line up with the audio it cuts. Trimming
+    // Block-based STT (code-switched, and English on Parakeet) already skips
+    // the silence between its blocks, and it needs the speech segments to line up with the audio it cuts. Trimming
     // first would give it segments on one timeline and samples on another, so
     // the two features are mutually exclusive and blocking wins: it gets the
     // same speed benefit without `vad::Timeline`'s stretched-interior caveat.
-    let code_switched = matches!(
-        stt::SttLanguage::parse(&request.config.stt_language),
-        stt::SttLanguage::CodeSwitched
-    );
-    if !request.config.vad_trim_silence || code_switched {
+    let blocked = stt::transcribes_in_blocks(request.paths, &request.config.stt_language);
+    if !request.config.vad_trim_silence || blocked {
         return untrimmed_with_speech;
     }
 

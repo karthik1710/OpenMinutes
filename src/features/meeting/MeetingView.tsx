@@ -7,10 +7,12 @@ import { Card, Notice, Spinner, StageChecklist, StateBadge } from "../../compone
 import { TranscriptView } from "../transcript/TranscriptView";
 import { MomView } from "../mom/MomView";
 import { AudioQualityPanel, ClassificationPanel } from "./MeetingInsights";
+import { LanguageField } from "../recording/LanguageField";
 import { SpeakerCountField } from "../recording/SpeakerCountField";
 import type {
   AudioProfile,
   MeetingClassification,
+  MeetingLanguage,
   MeetingSummary,
   Mom,
   RedactionMode,
@@ -39,6 +41,7 @@ export function MeetingView({ meetingId, onBack, onDeleted }: Props) {
   // "How many people spoke?" for the next (re-)run, starting from what this
   // meeting was last processed with.
   const [speakers, setSpeakers] = useState<number | null>(null);
+  const [language, setLanguage] = useState<MeetingLanguage | null>(null);
   // Best-effort extras. Each is null for a meeting recorded before the stage
   // that produces it existed, and the panels below simply don't render.
   const [profile, setProfile] = useState<AudioProfile | null>(null);
@@ -54,6 +57,7 @@ export function MeetingView({ meetingId, onBack, onDeleted }: Props) {
       const summary = await api.getMeeting(meetingId);
       setMeeting(summary);
       setSpeakers(summary.expected_speakers ?? null);
+      setLanguage(summary.stt_language ?? null);
       setTranscript(
         summary.has_transcript ? await api.getTranscript(meetingId).catch(() => null) : null,
       );
@@ -193,6 +197,11 @@ export function MeetingView({ meetingId, onBack, onDeleted }: Props) {
             renders nothing for a meeting without audio), directly above the
             "Re-run processing" button it feeds. */}
         <div className="button-row">
+          <LanguageField
+            value={language}
+            onChange={setLanguage}
+            disabled={busy || processing}
+          />
           <SpeakerCountField
             value={speakers}
             onChange={setSpeakers}
@@ -207,8 +216,12 @@ export function MeetingView({ meetingId, onBack, onDeleted }: Props) {
             disabled={busy || processing}
             onClick={() =>
               run(async () => {
-                await api.startProcessing(meetingId, speakers);
-                setMeeting({ ...meeting, expected_speakers: speakers });
+                await api.startProcessing(meetingId, speakers, language);
+                setMeeting({
+                  ...meeting,
+                  expected_speakers: speakers,
+                  stt_language: language,
+                });
                 setRunToken((n) => n + 1);
               })
             }

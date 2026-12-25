@@ -23,6 +23,8 @@ pub struct ModelPaths {
     sherpa_dir: PathBuf,
     pub stt_model: PathBuf,
     pub llm_model: PathBuf,
+    /// Catalog id of `llm_model`; see [`llm_model_id`].
+    pub llm_model_id: String,
     pub diarization_segmentation_model: PathBuf,
     pub diarization_embedding_model: PathBuf,
     /// Folders of the two optional Omnilingual ASR models (`model.int8.onnx`
@@ -32,6 +34,10 @@ pub struct ModelPaths {
     /// existed. See `pipeline::omni`.
     pub omni_router_dir: PathBuf,
     pub omni_tamil_dir: PathBuf,
+    /// Folder of the optional English-only Parakeet model (encoder, decoder,
+    /// joiner, `tokens.txt`), used for meetings marked English. Never in
+    /// `missing()`: without it they run on whisper.
+    pub english_dir: PathBuf,
     /// Set when the user turned MoM generation off — the LLM is then not
     /// required to be installed.
     pub llm_required: bool,
@@ -83,7 +89,7 @@ impl ModelPaths {
     fn unchecked_with_bundled(data_dir: &Path, settings: &Settings, bundled: Option<&Path>) -> Self {
         let models = models_dir(data_dir);
         let stt_id = settings.effective_stt_model();
-        let llm_id = settings.effective_llm_model();
+        let llm_id = llm_model_id(&models, settings);
         let runtime_dir =
             |runtime| models_manager::runtime_dir_with_bundled(&models, bundled, runtime);
 
@@ -93,10 +99,12 @@ impl ModelPaths {
             sherpa_dir: runtime_dir(Runtime::Sherpa),
             stt_model: catalog_path(&models, &stt_id),
             llm_model: catalog_path(&models, &llm_id),
+            llm_model_id: llm_id,
             diarization_segmentation_model: catalog_path(&models, "diarization-segmentation"),
             diarization_embedding_model: catalog_path(&models, "diarization-embedding"),
             omni_router_dir: catalog_dir(&models, OMNI_ROUTER_ID),
             omni_tamil_dir: catalog_dir(&models, OMNI_TAMIL_ID),
+            english_dir: catalog_dir(&models, ENGLISH_STT_ID),
             llm_required: settings.generate_mom,
         }
     }
@@ -129,7 +137,7 @@ impl ModelPaths {
             if !installed(&models, "runtime-llama") {
                 missing.push("runtime-llama".to_string());
             }
-            let llm_id = settings.effective_llm_model();
+            let llm_id = llm_model_id(&models, settings);
             if !installed(&models, &llm_id) {
                 missing.push(llm_id);
             }
@@ -169,6 +177,22 @@ impl ModelPaths {
 /// Catalog ids of the two optional Omnilingual ASR models.
 pub const OMNI_ROUTER_ID: &str = "stt-omni-300m";
 pub const OMNI_TAMIL_ID: &str = "stt-omni-1b";
+/// Catalog id of the optional English-only STT model.
+pub const ENGLISH_STT_ID: &str = crate::system::ENGLISH_STT_MODEL_ID;
+
+/// The LLM that writes a meeting's minutes: the smaller English one when the
+/// meeting *and* its minutes are English and it is installed, else the one
+/// every machine has.
+fn llm_model_id(models_dir: &Path, settings: &Settings) -> String {
+    let english = settings.stt_language == "en"
+        && settings.mom_language.trim().eq_ignore_ascii_case("english")
+        && installed(models_dir, crate::system::ENGLISH_LLM_MODEL_ID);
+    if english {
+        crate::system::ENGLISH_LLM_MODEL_ID.to_string()
+    } else {
+        settings.effective_llm_model()
+    }
+}
 
 /// One executable of a native runtime under a data dir — the denoiser and the
 /// VAD, which run outside a `ModelPaths`. Resolves exactly as `ModelPaths`
@@ -314,6 +338,35 @@ mod tests {
         let settings = Settings::default();
         let missing = ModelPaths::unchecked(&dir, &settings).missing(&dir, &settings);
         assert!(!missing.iter().any(|id| id == "denoise-gtcrn" || id == "vad-silero"));
+    }
+
+    #[test]
+    fn english_meetings_use_the_english_llm_only_once_it_is_installed() {
+        let dir = std::env::temp_dir().join("openminutes-paths-english-llm");
+        let _ = std::fs::remove_dir_all(&dir);
+        let settings = |stt: &str, mom: &str| Settings {
+            stt_language: stt.to_string(),
+            mom_language: mom.to_string(),
+            ..Settings::default()
+        };
+        let id = |s: &Settings| ModelPaths::unchecked_with_bundled(&dir, s, None).llm_model_id;
+        let default = crate::system::LLM_MODEL_ID;
+        assert_eq!(id(&settings("en", "English")), default);
+
+        let file = catalog_path(&models_dir(&dir), crate::system::ENGLISH_LLM_MODEL_ID);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, b"weights").unwrap();
+        assert_eq!(id(&settings("en", "English")), crate::system::ENGLISH_LLM_MODEL_ID);
+        assert_eq!(id(&settings("code-switched", "English")), default);
+        assert_eq!(id(&settings("auto", "English")), default);
+        // Its Tamil is untested, so Tamil minutes stay on the 8B.
+        assert_eq!(id(&settings("en", "Tamil")), default);
+
+        // An English meeting then does not need the 8B at all.
+        let english = settings("en", "English");
+        let missing = ModelPaths::unchecked_with_bundled(&dir, &english, None).missing(&dir, &english);
+        assert!(!missing.contains(&default.to_string()), "{missing:?}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

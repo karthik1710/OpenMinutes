@@ -109,6 +109,9 @@ pub fn finalize_recording(
 /// (which the UI initialises from the meeting's saved choice), and it is saved
 /// to the meeting's `processing_options.json` so the next re-run starts from
 /// it. Validated before anything is written or started.
+///
+/// `stt_language` is the same kind of answer to "what language was spoken?":
+/// `None` uses the default in Settings.
 #[tauri::command]
 pub fn start_processing(
     app: AppHandle,
@@ -116,8 +119,10 @@ pub fn start_processing(
     recording: State<RecordingState>,
     meeting_id: String,
     expected_speakers: Option<u32>,
+    stt_language: Option<String>,
 ) -> Result<(), String> {
     let expected_speakers = pipeline::validate_expected_speakers(expected_speakers)?;
+    let stt_language = pipeline::stt::validate_meeting_language(stt_language)?;
     let data_dir = app_data_dir(&app)?;
     ensure_meeting_idle(state.inner(), recording.inner(), &data_dir, &meeting_id)?;
     let dir = storage::meeting_dir(&data_dir, &meeting_id)?;
@@ -134,9 +139,14 @@ pub fn start_processing(
     // interrupted, and the retry does not quietly fall back to automatic.
     let mut options = storage::read_processing_options(&data_dir, &meeting_id);
     options.expected_speakers = expected_speakers;
+    options.stt_language = stt_language.clone();
     storage::write_processing_options(&data_dir, &meeting_id, &options)?;
 
-    let user_settings = settings::load(&data_dir);
+    let mut user_settings = settings::load(&data_dir);
+    if let Some(language) = stt_language {
+        // For this run only; the saved default is not touched.
+        user_settings.stt_language = language;
+    }
     let host = HostInfo::detect();
     // Resolved up front so a missing model is reported to the user immediately
     // rather than after processing appears to start.
@@ -242,6 +252,9 @@ pub fn regenerate_mom(
 
     let mut user_settings = settings::load(&data_dir);
     user_settings.generate_mom = true;
+    if let Some(language) = storage::read_processing_options(&data_dir, &meeting_id).stt_language {
+        user_settings.stt_language = language;
+    }
     let host = HostInfo::detect();
     let paths = ModelPaths::resolve(&app, &user_settings)?;
     let config = PipelineConfig::from_settings(&user_settings, &host);

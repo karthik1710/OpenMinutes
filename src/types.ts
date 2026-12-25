@@ -48,7 +48,13 @@ export interface MeetingSummary extends MeetingMetadata {
   /** "How many people spoke?" as processing was last started with it.
    * `null` is "Not sure" — automatic speaker clustering. */
   expected_speakers: number | null;
+  /** The language processing was last started with; `null` is the default in
+   * Settings. */
+  stt_language: MeetingLanguage | null;
 }
+
+/** Mirrors `MEETING_LANGUAGES` in `pipeline/stt.rs`, which enforces it. */
+export type MeetingLanguage = "code-switched" | "en";
 
 /** Bounds on the expected-speakers hint; mirrors `MIN/MAX_EXPECTED_SPEAKERS`
  * in `pipeline/mod.rs`, which is what actually enforces them. */

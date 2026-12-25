@@ -51,7 +51,9 @@ use std::time::{Duration, Instant};
 
 // ------------------------------------------------------------- block layout
 
-/// No routed block, padding included, is longer than this.
+/// No routed block, padding included, is longer than this. The files
+/// Omnilingual reads add [`EDGE_SILENCE_MS`] at each end on top; with the
+/// 25 s target and 2 s padding cap that still stays under 30 s.
 ///
 /// Omnilingual's memory grows faster than its input: measured with the 1B
 /// model, 30 s of audio peaks at 1.9 GB, 60 s at 4.2 GB, and a single
@@ -452,6 +454,36 @@ impl Drop for BlockFiles {
     }
 }
 
+/// Silence written at both ends of every block file.
+///
+/// Omnilingual 1B can fail on audio that starts or stops mid-speech, which is
+/// where a cut through someone talking without a pause lands. On fast Tamil
+/// narration one 28 s block came back as 158 scrambled characters; with this
+/// silence around the same samples it came back as 628 readable ones, and a
+/// 6.7 s piece went from 72 to 159 (docs/benchmarks.md, "Edge silence").
+/// 300 ms did as well as a second.
+const EDGE_SILENCE_MS: i64 = 300;
+
+/// One span of the recording as a WAV with [`EDGE_SILENCE_MS`] at each end.
+fn encode_with_edges(samples: &[f32], sample_rate: u32, span: &Block) -> Result<Vec<u8>, String> {
+    let at = |ms: i64| ((ms.max(0) * sample_rate as i64) / 1000) as usize;
+    let start = at(span.start_ms).min(samples.len());
+    let end = at(span.end_ms).clamp(start, samples.len());
+    let edge = at(EDGE_SILENCE_MS);
+    let mut padded = vec![0.0f32; edge + (end - start) + edge];
+    padded[edge..edge + (end - start)].copy_from_slice(&samples[start..end]);
+    preprocess::encode_mono_16k(&padded)
+}
+
+/// Undoes the leading [`EDGE_SILENCE_MS`], so times count from the block's own
+/// start again. A time inside the silence goes negative, and `place_words`
+/// clamps it to the block.
+fn remove_edge_offset(line: &mut OmniLine) {
+    for time in &mut line.timestamps {
+        *time -= EDGE_SILENCE_MS as f64 / 1000.0;
+    }
+}
+
 /// Cuts each span out of the recording into `folder`, in order.
 fn write_block_files(
     folder: &BlockFiles,
@@ -463,10 +495,10 @@ fn write_block_files(
         .iter()
         .enumerate()
         .map(|(index, span)| {
-            let wav = codeswitch::encode_block(samples, sample_rate, span)?;
+            let wav = encode_with_edges(samples, sample_rate, span)?;
             Ok(BlockFile {
                 path: folder.write(index, &wav)?,
-                duration_ms: span.duration_ms(),
+                duration_ms: span.duration_ms() + 2 * EDGE_SILENCE_MS,
             })
         })
         .collect()
@@ -496,8 +528,17 @@ struct BlockFile {
     duration_ms: i64,
 }
 
-/// One Omnilingual model on `sherpa-onnx-offline.exe`.
+/// What kind of model a [`Recognizer`] loads, which decides its arguments.
+#[derive(Clone, Copy)]
+enum Engine {
+    Omnilingual,
+    /// NVIDIA Parakeet TDT: English, cased and punctuated.
+    Parakeet,
+}
+
+/// One model on `sherpa-onnx-offline.exe`.
 struct Recognizer<'a> {
+    engine: Engine,
     exe: &'a Path,
     model_dir: &'a Path,
     threads: usize,
@@ -517,7 +558,21 @@ impl Recognizer<'_> {
             command
                 .arg(format!("--num-threads={}", self.threads.max(1)))
                 .arg(format!("--tokens={}", tokens_file(self.model_dir).display()))
-                .arg(format!("--omnilingual-asr-model={}", model_file(self.model_dir).display()));
+;
+            match self.engine {
+                Engine::Omnilingual => {
+                    command.arg(format!(
+                        "--omnilingual-asr-model={}",
+                        model_file(self.model_dir).display()
+                    ));
+                }
+                Engine::Parakeet => {
+                    for (flag, file) in PARAKEET_FILES {
+                        command.arg(format!("--{flag}={}", self.model_dir.join(file).display()));
+                    }
+                    command.arg("--model-type=nemo_transducer");
+                }
+            }
             for file in chunk {
                 command.arg(&file.path);
             }
@@ -529,11 +584,59 @@ impl Recognizer<'_> {
                     stt::last_lines(&measured.stderr, 4)
                 ));
             }
-            results.extend(parse_output(&measured.stdout, chunk.len())?);
+            let mut lines = parse_output(&measured.stdout, chunk.len())?;
+            lines.iter_mut().for_each(remove_edge_offset);
+            results.extend(lines);
             peak_ram_mb = peak_ram_mb.max(measured.metrics.peak_ram_mb);
         }
         Ok((results, peak_ram_mb))
     }
+}
+
+/// Whether meetings marked English can run on Parakeet.
+pub fn english_is_available(paths: &ModelPaths) -> bool {
+    paths.sherpa_offline().exists()
+        && tokens_file(&paths.english_dir).exists()
+        && PARAKEET_FILES.iter().all(|(_, file)| paths.english_dir.join(file).exists())
+}
+
+/// Transcribes a meeting the organiser marked English: one model, no router.
+/// Same blocks, edge silence and timestamp handling as the routed path.
+pub fn transcribe_english(run: &BlockRun) -> Result<BlockOutcome, String> {
+    let (samples, _, _) = preprocess::read_mono_16k(run.wav_path)?;
+    let sample_rate = preprocess::TARGET_SAMPLE_RATE;
+    let total_ms = codeswitch::samples_to_ms(samples.len(), sample_rate);
+    let pieces = plan_route_pieces(run.speech, total_ms);
+    let routes = vec![Route::Latin; pieces.len()];
+    let (blocks, _) = group_routed_blocks(&pieces, &routes, total_ms, run.pad_ms);
+    if blocks.is_empty() {
+        return Err("there was no speech to transcribe".to_string());
+    }
+
+    let started = Instant::now();
+    let folder = BlockFiles::create(run.wav_path)?;
+    let files = write_block_files(&folder, &samples, sample_rate, &blocks)?;
+    let inputs: Vec<&BlockFile> = files.iter().collect();
+    let (lines, peak_ram_mb) = Recognizer {
+        engine: Engine::Parakeet,
+        exe: &run.paths.sherpa_offline(),
+        model_dir: &run.paths.english_dir,
+        threads: run.threads,
+    }
+    .run(&inputs)?;
+    let segments = lines
+        .iter()
+        .zip(&blocks)
+        .flat_map(|(line, block)| build_segments(line, block, "en"))
+        .collect();
+    Ok(BlockOutcome {
+        segments,
+        metrics: StageMetrics {
+            wall_ms: started.elapsed().as_millis() as u64,
+            peak_ram_mb,
+        },
+        blocks: blocks.len(),
+    })
 }
 
 /// Splits a file list (given as each path's length) into consecutive chunks
@@ -563,6 +666,12 @@ fn timeout_for(audio_ms: i64) -> Duration {
     let audio = Duration::from_millis(audio_ms.max(0) as u64);
     PROCESS_BASE_TIMEOUT + audio * TIMEOUT_PER_AUDIO_SECOND as u32
 }
+
+const PARAKEET_FILES: [(&str, &str); 3] = [
+    ("encoder", "encoder.int8.onnx"),
+    ("decoder", "decoder.int8.onnx"),
+    ("joiner", "joiner.int8.onnx"),
+];
 
 fn model_file(dir: &Path) -> PathBuf {
     dir.join("model.int8.onnx")
@@ -614,6 +723,7 @@ pub fn transcribe(run: &BlockRun) -> Result<Option<BlockOutcome>, String> {
     let mut peak_ram_mb: Option<u64> = None;
     let exe = run.paths.sherpa_offline();
     let router = Recognizer {
+        engine: Engine::Omnilingual,
         exe: &exe,
         model_dir: &run.paths.omni_router_dir,
         threads: run.threads,
@@ -1039,6 +1149,34 @@ mod tests {
         let spelled: Vec<&str> = words.iter().map(|w| w.text.as_str()).collect();
         assert_eq!(spelled, vec!["ab", "cd"]);
         assert_eq!(words[1].start_ms, 500);
+    }
+
+    // ------------------------------------------------------------ edge silence
+
+    #[test]
+    fn a_block_file_holds_its_samples_between_two_stretches_of_silence() {
+        let samples = vec![0.5f32; 16_000 * 3];
+        let wav = encode_with_edges(&samples, 16_000, &block(1_000, 2_000)).unwrap();
+        let read: Vec<i16> = hound::WavReader::new(std::io::Cursor::new(wav))
+            .unwrap()
+            .into_samples::<i16>()
+            .map(Result::unwrap)
+            .collect();
+        let edge = (EDGE_SILENCE_MS * 16) as usize;
+        assert_eq!(read.len(), 16_000 + 2 * edge);
+        assert!(read[..edge].iter().chain(&read[edge + 16_000..]).all(|&s| s == 0));
+        assert!(read[edge..edge + 16_000].iter().all(|&s| s != 0));
+    }
+
+    #[test]
+    fn edge_silence_does_not_shift_words_on_the_recording() {
+        // Heard 0.3 s late because of the silence in front, one of them
+        // reported inside the silence itself.
+        let mut line = line_from(&[("நான்", 0.2), ("வரேன்", 1.3)], 0.05);
+        remove_edge_offset(&mut line);
+        let words = &build_segments(&line, &block(10_000, 20_000), "ta")[0].words;
+        assert_eq!(words[0].start_ms, 10_000);
+        assert_eq!(words[1].start_ms, 11_000);
     }
 
     // ------------------------------------------------------- process plumbing

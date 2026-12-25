@@ -11,7 +11,7 @@
 use crate::pipeline::codeswitch;
 use crate::pipeline::models::{SttSegment, SttWord};
 use crate::pipeline::omni;
-use crate::pipeline::paths::ModelPaths;
+use crate::pipeline::paths::{ModelPaths, ENGLISH_STT_ID};
 use crate::pipeline::proc::{self, StageMetrics};
 use crate::pipeline::vad::SpeechSegment;
 use crate::pipeline::PipelineConfig;
@@ -58,6 +58,34 @@ impl SttLanguage {
     }
 }
 
+/// The answers the UI offers to "what language was spoken?" for one meeting.
+/// Settings accepts more. Tamil alone is not offered: forcing it means whisper,
+/// and mixed mode sends Tamil to the far better Omnilingual model.
+pub const MEETING_LANGUAGES: [&str; 2] = ["code-switched", "en"];
+
+/// Checks a per-meeting language. `None` means the default in Settings.
+pub fn validate_meeting_language(language: Option<String>) -> Result<Option<String>, String> {
+    match language {
+        Some(value) if !MEETING_LANGUAGES.contains(&value.as_str()) => Err(format!(
+            "unknown meeting language {value:?}; expected one of {}",
+            MEETING_LANGUAGES.join(", ")
+        )),
+        other => Ok(other),
+    }
+}
+
+/// Meetings marked English use Parakeet once it is installed.
+fn uses_english_model(paths: &ModelPaths, language: &SttLanguage) -> bool {
+    *language == SttLanguage::Forced("en".to_string()) && omni::english_is_available(paths)
+}
+
+/// Whether STT will cut the recording into blocks itself, so silence must not
+/// be trimmed out from under it.
+pub fn transcribes_in_blocks(paths: &ModelPaths, language: &str) -> bool {
+    let language = SttLanguage::parse(language);
+    language == SttLanguage::CodeSwitched || uses_english_model(paths, &language)
+}
+
 /// ISO 639 codes are two or three ASCII letters. Nothing else is accepted, so
 /// a typo becomes "auto" instead of a failed whisper invocation.
 fn is_language_code(value: &str) -> bool {
@@ -89,6 +117,8 @@ pub struct SttOutcome {
     pub blocks: Option<usize>,
     /// Distinct detected languages, in first-appearance order.
     pub languages: Vec<String>,
+    /// Catalog id of the model that did the work, when it was not the default.
+    pub model: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -232,6 +262,16 @@ the speakers switched. Cause: {reason}"
         }
     }
 
+    if uses_english_model(request.paths, &language) {
+        match run_english(request) {
+            Ok(outcome) => return Ok(outcome),
+            Err(reason) => warnings.push(format!(
+                "The fast English model could not run, so this recording was transcribed with \
+Whisper instead. Cause: {reason}"
+            )),
+        }
+    }
+
     let (segments, metrics) = single_pass(request, language.whisper_arg())?;
     Ok(SttOutcome {
         segments,
@@ -239,6 +279,28 @@ the speakers switched. Cause: {reason}"
         warnings,
         blocks: None,
         languages: Vec::new(),
+        model: None,
+    })
+}
+
+/// A meeting marked English, on Parakeet. Without speech regions to cut at
+/// the caller runs whisper, which needs none.
+fn run_english(request: &SttRequest) -> Result<SttOutcome, String> {
+    let speech = request
+        .speech
+        .filter(|s| !s.is_empty())
+        .ok_or("voice activity detection found no speech regions to cut the recording at")?;
+    let outcome = omni::transcribe_english(&codeswitch::BlockRun {
+        paths: request.paths,
+        wav_path: request.wav_path,
+        speech,
+        threads: request.config.stt_threads,
+        pad_ms: request.config.vad_pad_ms,
+        data_dir: request.data_dir,
+    })?;
+    Ok(SttOutcome {
+        model: Some(ENGLISH_STT_ID.to_string()),
+        ..into_stt_outcome(outcome)
     })
 }
 
@@ -298,6 +360,7 @@ fn into_stt_outcome(outcome: codeswitch::BlockOutcome) -> SttOutcome {
         metrics: outcome.metrics,
         warnings: Vec::new(),
         blocks: Some(outcome.blocks),
+        model: None,
     }
 }
 

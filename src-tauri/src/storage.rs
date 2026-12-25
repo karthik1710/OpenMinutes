@@ -312,6 +312,9 @@ const PROCESSING_OPTIONS_FILE: &str = "processing_options.json";
 pub struct ProcessingOptions {
     /// "How many people spoke?" — `None` is "Not sure" (automatic clustering).
     pub expected_speakers: Option<u32>,
+    /// "What language was spoken?" — a [`crate::pipeline::stt::MEETING_LANGUAGES`]
+    /// value, or `None` for the default in Settings.
+    pub stt_language: Option<String>,
 }
 
 /// The meeting's processing options, or the all-automatic default when none
@@ -323,6 +326,8 @@ pub fn read_processing_options(data_dir: &Path, meeting_id: &str) -> ProcessingO
         read_artifact(data_dir, meeting_id, PROCESSING_OPTIONS_FILE).unwrap_or_default();
     options.expected_speakers =
         crate::pipeline::validate_expected_speakers(options.expected_speakers).unwrap_or(None);
+    options.stt_language =
+        crate::pipeline::stt::validate_meeting_language(options.stt_language).unwrap_or(None);
     options
 }
 
@@ -905,6 +910,7 @@ mod tests {
 
         let options = ProcessingOptions {
             expected_speakers: Some(4),
+            stt_language: Some("en".to_string()),
         };
         write_processing_options(&dir, "a", &options).unwrap();
         assert_eq!(read_processing_options(&dir, "a"), options);
@@ -915,6 +921,18 @@ mod tests {
 
         // The metadata is untouched by any of it.
         assert_eq!(read_metadata(&dir, "a").unwrap().title, "Standup");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unknown_meeting_language_on_disk_falls_back_to_the_default_alone() {
+        let dir = temp_dir("processing-options-language");
+        meeting(&dir, "a", "Standup", 1_000, MeetingState::Recorded);
+        let path = meeting_dir(&dir, "a").unwrap().join("processing_options.json");
+        std::fs::write(&path, r#"{"expected_speakers":2,"stt_language":"klingon"}"#).unwrap();
+        let options = read_processing_options(&dir, "a");
+        assert_eq!(options.stt_language, None);
+        assert_eq!(options.expected_speakers, Some(2));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

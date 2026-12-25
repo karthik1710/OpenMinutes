@@ -25,6 +25,11 @@ pub const LLM_MODEL_ID: &str = "qwen3-8b-q4";
 /// Catalog id of the one speech-to-text model.
 pub const STT_MODEL_ID: &str = "whisper-small";
 
+/// Optional models for meetings marked English, used once installed. Chosen by
+/// language, never by hardware: every machine still runs the same set.
+pub const ENGLISH_LLM_MODEL_ID: &str = "gemma4-e2b-qat-q4";
+pub const ENGLISH_STT_MODEL_ID: &str = "stt-parakeet-en";
+
 /// llama.cpp context window. MoM generation is chunked precisely so it never
 /// needs a bigger one, and the KV cache it costs is quantized to q8_0 (see
 /// `pipeline::llm::server`), which keeps 8K affordable on 16 GB.

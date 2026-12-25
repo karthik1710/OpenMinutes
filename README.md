@@ -38,7 +38,7 @@ It is built for real-world mixed-language meetings: **English, Tamil, and code-s
 - 🔍 **Searchable history** — browse past meetings, search within a transcript, jump to any timestamp and replay the audio.
 - 📤 **Export** — Markdown and JSON today, PDF/DOCX planned.
 - 🧩 **Model management** — the native runtimes (whisper.cpp, llama.cpp, sherpa-onnx) ship inside the installer (not yet code-signed), so first-run setup downloads model data only: a consent-gated screen that lists every download before anything is fetched, then install, verify, reinstall and clean up from Settings. SHA-256 digests are recorded at install; verifying a runtime checks every file in its folder. Downloads run one at a time and never during a recording or while a meeting is processing.
-- ⚖️ **One model set, 16 GB minimum** — every machine runs the same models (Whisper small, Qwen3-8B), so a meeting is summarised the same way on any machine; only thread counts adapt to the CPU. Before writing minutes it checks free RAM, and if there is not enough, it says how much to free and keeps the transcript safe.
+- ⚖️ **One model set, 16 GB minimum** — every machine runs the same models (Whisper small, Qwen3-8B), so a meeting is summarised the same way on any machine; only thread counts adapt to the CPU. Mark a meeting "English only" and two optional, faster models (Parakeet, Gemma 4 E2B) take over once installed. Before writing minutes it checks free RAM, and if there is not enough, it says how much to free and keeps the transcript safe.
 
 ## How it works
 
@@ -70,7 +70,7 @@ Every stage runs as a Rust-orchestrated native process on the same machine — n
 | Native layer | Rust (audio capture via `cpal`, process orchestration, SQLite storage) |
 | Speech-to-text | [whisper.cpp](https://github.com/ggml-org/whisper.cpp), Whisper small |
 | Speaker diarization, denoising, VAD | ONNX models (pyannote segmentation, WeSpeaker, GTCRN, Silero) run by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) |
-| Meeting minutes | [llama.cpp](https://github.com/ggml-org/llama.cpp), Qwen3-8B Q4_K_M (GGUF); other models are bench-only candidates |
+| Meeting minutes | [llama.cpp](https://github.com/ggml-org/llama.cpp), Qwen3-8B Q4_K_M (GGUF), or the optional Gemma 4 E2B for English meetings; other models are bench-only candidates |
 
 No Python, PyTorch, Docker or WSL — at development time or at runtime. [docs/architecture.md](docs/architecture.md) has the reasoning behind each decision.
 

@@ -37,6 +37,19 @@ pub trait LlmProvider {
     /// validation are the caller's job (invalid JSON must be repaired
     /// and retried, never silently accepted).
     fn complete_json(&self, system: &str, user: &str, max_tokens: usize) -> Result<String, String>;
+
+    /// [`Self::complete_json`] with the reply constrained to a JSON schema.
+    /// A provider that cannot constrain output ignores it, so callers still
+    /// validate.
+    fn complete_json_as(
+        &self,
+        system: &str,
+        user: &str,
+        max_tokens: usize,
+        _schema: &serde_json::Value,
+    ) -> Result<String, String> {
+        self.complete_json(system, user, max_tokens)
+    }
 }
 
 /// One generation on a local CPU can legitimately take minutes on the smaller
@@ -61,7 +74,7 @@ impl LlamaCppProvider {
         host: &HostInfo,
         data_dir: &Path,
     ) -> Result<Self, String> {
-        let model_id = settings.effective_llm_model();
+        let model_id = paths.llm_model_id.clone();
         Self::start_with_model(
             paths,
             &model_id,
@@ -136,6 +149,37 @@ impl LlmProvider for LlamaCppProvider {
     }
 
     fn complete_json(&self, system: &str, user: &str, max_tokens: usize) -> Result<String, String> {
+        self.chat(system, user, max_tokens, serde_json::json!({"type": "json_object"}))
+    }
+
+    fn complete_json_as(
+        &self,
+        system: &str,
+        user: &str,
+        max_tokens: usize,
+        schema: &serde_json::Value,
+    ) -> Result<String, String> {
+        // Indentation is roughly a third of a pretty-printed reply's tokens,
+        // and every one of them costs CPU time.
+        let user = format!(
+            "{user}\n\nWrite the JSON on a single line, without indentation or line breaks."
+        );
+        let format = serde_json::json!({
+            "type": "json_schema",
+            "json_schema": {"name": "minutes", "strict": true, "schema": schema}
+        });
+        self.chat(system, &user, max_tokens, format)
+    }
+}
+
+impl LlamaCppProvider {
+    fn chat(
+        &self,
+        system: &str,
+        user: &str,
+        max_tokens: usize,
+        response_format: serde_json::Value,
+    ) -> Result<String, String> {
         // Low temperature: minutes are an extraction task, and sampling
         // variety here shows up as invented detail.
         let mut body = serde_json::json!({
@@ -148,7 +192,7 @@ impl LlmProvider for LlamaCppProvider {
             "max_tokens": max_tokens,
             "stream": false,
             "cache_prompt": true,
-            "response_format": {"type": "json_object"},
+            "response_format": response_format,
             // Qwen3 reasons out loud by default, which wastes most of the
             // token budget on text nobody reads.
             "chat_template_kwargs": {"enable_thinking": false}
